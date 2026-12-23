@@ -520,11 +520,11 @@
   <!-- ANIMATE CC TOP MENU POPOVER -->
   <div class="menu-popover" id="anMenuPopover">
     <div class="menu-sec-lbl">File</div>
-    <button class="menu-item-btn" id="menuImportImage"><span>Import Image to Stage/Library...</span><span>🖼️</span></button>
+    <button class="menu-item-btn" id="menuImportImage"><span>Import HD/4K Image(s) to Stage...</span><span>🖼️</span></button>
     <button class="menu-item-btn" id="menuImportAudio"><span>Import Audio to Timeline...</span><span>🔊</span></button>
     <button class="menu-item-btn" id="menuProjects"><span>Projects & Cloud Save...</span><span>📁</span></button>
     <button class="menu-item-btn" id="menuExport"><span>Export Movie / GIF / PNG...</span><span>📤</span></button>
-    <input type="file" id="importImageInput" accept="image/*" style="display:none;" />
+    <input type="file" id="importImageInput" accept="image/*" multiple style="display:none;" />
     <div class="menu-sec-lbl">View & Workspace</div>
     <button class="menu-item-btn" id="menuToggleRulers"><span>Rulers & Drag Cyan Guides</span><span id="lblRulersState">OFF</span></button>
     <button class="menu-item-btn" id="menuToggleGuides"><span>Show Guides</span><span id="lblGuidesState">OFF</span></button>
@@ -827,14 +827,18 @@
       <div id="newProjectForm" style="display:none; flex-direction:column; gap:8px; padding:10px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px;">
         <div class="field"><label>Name</label><input type="text" id="newProjName" class="input" value="My Animate Film" /></div>
         <div class="preset-row" id="stagePresets">
-          <button class="preset-chip active" data-w="1280" data-h="720">16:9 HD</button>
-          <button class="preset-chip" data-w="720" data-h="1280">9:16 Reels</button>
+          <button class="preset-chip" data-w="1280" data-h="720">720p HD</button>
+          <button class="preset-chip active" data-w="1920" data-h="1080">1080p Full HD</button>
+          <button class="preset-chip" data-w="2560" data-h="1440">2K QHD</button>
+          <button class="preset-chip" data-w="3840" data-h="2160">4K UHD</button>
+          <button class="preset-chip" data-w="1080" data-h="1920">9:16 FHD</button>
+          <button class="preset-chip" data-w="720" data-h="1280">9:16 HD</button>
           <button class="preset-chip" data-w="1080" data-h="1080">1:1 Square</button>
           <button class="preset-chip" data-w="800" data-h="600">4:3 Flash</button>
         </div>
         <div class="field-grid">
-          <div class="field"><label>Width</label><input type="number" id="newProjW" class="input" value="1280" /></div>
-          <div class="field"><label>Height</label><input type="number" id="newProjH" class="input" value="720" /></div>
+          <div class="field"><label>Width (px)</label><input type="number" id="newProjW" class="input" value="1920" min="120" max="4096" /></div>
+          <div class="field"><label>Height (px)</label><input type="number" id="newProjH" class="input" value="1080" min="120" max="4096" /></div>
         </div>
         <div class="field-grid">
           <div class="field"><label>FPS</label><select id="newProjFps" class="input"><option value="12">12 FPS</option><option value="24" selected>24 FPS</option><option value="30">30 FPS</option></select></div>
@@ -1027,16 +1031,18 @@
         <div class="field">
           <label>Resolution Quality</label>
           <select id="exportScale" class="input">
-            <option value="1" selected>100% Full HD (Native)</option>
-            <option value="0.75">75% HD (Balanced)</option>
+            <option value="1" selected>100% Native (Full Stage)</option>
+            <option value="0.75">75% Balanced</option>
             <option value="0.5">50% Mobile Fast</option>
           </select>
         </div>
         <div class="field">
           <label>Video Quality (Bitrate)</label>
           <select id="exportBitrate" class="input">
-            <option value="8000000" selected>High Quality (8 Mbps)</option>
+            <option value="25000000">4K Ultra Studio (25 Mbps)</option>
+            <option value="16000000">4K / 1080p High (16 Mbps)</option>
             <option value="12000000">Ultra Studio (12 Mbps)</option>
+            <option value="8000000" selected>High Quality (8 Mbps)</option>
             <option value="4000000">Standard (4 Mbps)</option>
             <option value="2500000">Long Video 10-20m (2.5 Mbps)</option>
           </select>
@@ -1049,12 +1055,57 @@
         <button class="pill-btn" id="btnCancelExport" style="display:none;height:24px;font-size:10.5px;color:#fca5a5;">Stop Export</button>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button class="pill-btn primary" id="btnExportVideo" style="height:40px;grid-column:span 2;">🎬 Export Full HD Video (.webm/.mp4 + Audio)</button>
+        <button class="pill-btn primary" id="btnExportVideo" style="height:40px;grid-column:span 2;">🎬 Export Video (.webm/.mp4 + Audio)</button>
         <button class="pill-btn" id="btnExportGif" style="height:36px;">Animated GIF (.gif)</button>
         <button class="pill-btn" id="btnExportPng" style="height:36px;">Current Frame (.png)</button>
         <button class="pill-btn" id="btnExportSprite" style="height:36px;">Sprite Sheet (.png)</button>
         <button class="pill-btn" id="btnExportJson" style="height:36px;">Backup (.json)</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- HD / 4K IMAGE IMPORT MODAL -->
+<div class="modal-backdrop" id="hdImportModal">
+  <div class="modal-card" style="max-width:410px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Import HD / 4K Character Parts</h3>
+      <button class="icon-btn" data-close="hdImportModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="hdImportFileList" style="display:flex;flex-direction:column;gap:5px;max-height:150px;overflow-y:auto;"></div>
+      <div class="field">
+        <label>Max Import Resolution</label>
+        <select id="hdImportMaxDim" class="input">
+          <option value="0">Original (Full 4K+ / No Resize)</option>
+          <option value="3840" selected>4K UHD (up to 3840px)</option>
+          <option value="2048">2K QHD (up to 2048px)</option>
+          <option value="1920">Full HD (up to 1920px)</option>
+          <option value="1024">Compact (up to 1024px)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Quality & Format</label>
+        <select id="hdImportFormat" class="input">
+          <option value="lossless" selected>Lossless Original / PNG (Best for Body Parts & Alpha)</option>
+          <option value="webp-95">WebP Ultra (95% — Sharp HD, Smaller Storage)</option>
+          <option value="webp-88">WebP High (88% — Fast Mobile RAM)</option>
+        </select>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+        <input type="checkbox" id="hdImportAutoFit" checked /> Auto-fit oversized images to Stage (keeps full 4K/2K pixels!)
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+        <input type="checkbox" id="hdImportSeparateLayers" checked /> Put each image on its own named layer (Character Rig)
+      </label>
+      <div id="hdImportHint" style="font-size:10.5px;color:var(--text-muted);line-height:1.4;">
+        Stored in fast IndexedDB Blob storage — zero lag during Undo/Redo, zoom, and 4K export.
+      </div>
+      <div class="progress-bar-wrap" id="hdImportProgressWrap"><div class="progress-bar-fill" id="hdImportProgressFill"></div></div>
+    </div>
+    <div class="modal-footer">
+      <button class="pill-btn" data-close="hdImportModal">Cancel</button>
+      <button class="pill-btn primary" id="btnConfirmHdImport">Import HD Image(s)</button>
     </div>
   </div>
 </div>
@@ -1216,14 +1267,14 @@
   const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools);
 
   /* =========================================================================
-     INDEXEDDB STORAGE (Projects + Audio Clips)
+     INDEXEDDB STORAGE (Projects + HD Image Assets + Audio Clips)
      ========================================================================= */
   const DB_NAME = 'AnimCraftProDB';
-  const DB_VER = 1;
+  const DB_VER = 2;
 
   function openDB() {
     return new Promise((res) => {
-      const timer = setTimeout(() => res(null), 500);
+      const timer = setTimeout(() => res(null), 1500);
       try {
         if (!window.indexedDB) { clearTimeout(timer); res(null); return; }
         const req = indexedDB.open(DB_NAME, DB_VER);
@@ -1231,6 +1282,7 @@
           const db = e.target.result;
           if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+          if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
         };
         req.onsuccess = () => { clearTimeout(timer); res(req.result); };
         req.onerror = () => { clearTimeout(timer); res(null); };
@@ -1239,6 +1291,66 @@
         res(null);
       }
     });
+  }
+
+  async function dbPutAsset(assetRecord) {
+    try {
+      const db = await openDB();
+      if (!db || !db.objectStoreNames.contains('assets')) return false;
+      return await new Promise((res) => {
+        const tx = db.transaction('assets', 'readwrite');
+        tx.objectStore('assets').put(assetRecord);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      });
+    } catch { return false; }
+  }
+
+  async function dbGetAsset(id) {
+    try {
+      const db = await openDB();
+      if (!db || !db.objectStoreNames.contains('assets')) return null;
+      return await new Promise((res) => {
+        const tx = db.transaction('assets', 'readonly');
+        const req = tx.objectStore('assets').get(id);
+        req.onsuccess = () => res(req.result || null);
+        req.onerror = () => res(null);
+      });
+    } catch { return null; }
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function dataUrlToBlob(dataUrl) {
+    const res = await fetch(dataUrl);
+    return await res.blob();
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function collectProjectAssetIds(proj) {
+    const ids = new Set();
+    const scanLayers = (layers) => {
+      (layers || []).forEach(l => (l.spans || []).forEach(sp => (sp.items || []).forEach(it => {
+        if (it && it.assetId) ids.add(it.assetId);
+      })));
+    };
+    if (!proj) return ids;
+    scanLayers(proj.layers);
+    (proj.scenes || []).forEach(sc => scanLayers(sc.layers));
+    (proj.symbols || []).forEach(sym => scanLayers(sym.layers));
+    return ids;
   }
 
   async function dbPutProject(proj) {
@@ -1533,13 +1645,90 @@
   }
 
   const imageCache = new Map();
-  function getCachedImage(dataUrl, onLoad) {
-    if (imageCache.has(dataUrl)) return imageCache.get(dataUrl);
+  const assetUrlCache = new Map();
+  const assetLoadingPromises = new Map();
+  const assetMissingSet = new Set();
+
+  function getCachedImage(src, onLoad) {
+    if (!src) return null;
+    if (imageCache.has(src)) return imageCache.get(src);
     const img = new Image();
     img.onload = () => { if (onLoad) onLoad(); };
-    img.src = dataUrl;
-    imageCache.set(dataUrl, img);
+    img.src = src;
+    imageCache.set(src, img);
     return img;
+  }
+
+  function registerCachedAssetBlob(assetId, blob, imgEl) {
+    const oldUrl = assetUrlCache.get(assetId);
+    if (oldUrl) { try { URL.revokeObjectURL(oldUrl); } catch {} }
+    const objUrl = URL.createObjectURL(blob);
+    assetUrlCache.set(assetId, objUrl);
+    assetMissingSet.delete(assetId);
+    if (imgEl) {
+      imageCache.set(assetId, imgEl);
+      return imgEl;
+    }
+    const img = new Image();
+    img.src = objUrl;
+    imageCache.set(assetId, img);
+    return img;
+  }
+
+  function loadAssetIntoCache(assetId, onLoad) {
+    if (!assetId) return Promise.resolve(null);
+    if (imageCache.has(assetId)) {
+      const existing = imageCache.get(assetId);
+      if (existing.complete && existing.naturalWidth > 0) return Promise.resolve(existing);
+    }
+    if (assetLoadingPromises.has(assetId)) return assetLoadingPromises.get(assetId);
+    const p = (async () => {
+      try {
+        const rec = await dbGetAsset(assetId);
+        if (!rec || !rec.blob) {
+          assetMissingSet.add(assetId);
+          return null;
+        }
+        const objUrl = URL.createObjectURL(rec.blob);
+        const oldUrl = assetUrlCache.get(assetId);
+        if (oldUrl) { try { URL.revokeObjectURL(oldUrl); } catch {} }
+        assetUrlCache.set(assetId, objUrl);
+        const img = new Image();
+        await new Promise((resolve) => {
+          img.onload = resolve;
+          img.onerror = resolve;
+          img.src = objUrl;
+        });
+        imageCache.set(assetId, img);
+        assetMissingSet.delete(assetId);
+        if (onLoad) onLoad();
+        return img;
+      } catch {
+        assetMissingSet.add(assetId);
+        return null;
+      } finally {
+        assetLoadingPromises.delete(assetId);
+      }
+    })();
+    assetLoadingPromises.set(assetId, p);
+    return p;
+  }
+
+  function getCachedBitmapImage(item, onLoad) {
+    if (!item) return null;
+    if (item.assetId) {
+      if (imageCache.has(item.assetId)) return imageCache.get(item.assetId);
+      if (!assetMissingSet.has(item.assetId)) loadAssetIntoCache(item.assetId, onLoad);
+      return null;
+    }
+    if (item.dataUrl) return getCachedImage(item.dataUrl, onLoad);
+    return null;
+  }
+
+  async function preloadProjectAssets(proj) {
+    const ids = Array.from(collectProjectAssetIds(proj));
+    if (!ids.length) return;
+    await Promise.all(ids.map(id => loadAssetIntoCache(id)));
   }
 
   // Audio playback context (Zero-RAM streaming via HTMLAudioElement for 10-20+ min tracks)
@@ -2082,8 +2271,21 @@
       if (outlineOnly) {
         ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.strokeRect(-item.w / 2, -item.h / 2, item.w, item.h); return;
       }
-      const img = getCachedImage(item.dataUrl, () => renderStage());
-      if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -item.w / 2, -item.h / 2, item.w, item.h);
+      const img = getCachedBitmapImage(item, () => renderStage());
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, -item.w / 2, -item.h / 2, item.w, item.h);
+      } else if (item.assetId && assetMissingSet.has(item.assetId)) {
+        ctx.save();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = Math.max(2, Math.min(item.w, item.h) * 0.015);
+        ctx.setLineDash([10, 6]);
+        ctx.strokeRect(-item.w / 2, -item.h / 2, item.w, item.h);
+        ctx.fillStyle = 'rgba(249,115,22,0.12)';
+        ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
+        ctx.restore();
+      }
       return;
     }
 
@@ -2558,7 +2760,7 @@
     const pad = 22;
     const sx = (rect.width - pad * 2) / state.project.width;
     const sy = (rect.height - pad * 2) / state.project.height;
-    state.view.zoom = clamp(Math.min(sx, sy), 0.08, 4);
+    state.view.zoom = clamp(Math.min(sx, sy), 0.04, 4);
     state.view.panX = rect.width / 2;
     state.view.panY = rect.height / 2;
     state.view.rotation = 0;
@@ -4500,10 +4702,19 @@
         const curH = Math.max(1, Math.round((b.maxY - b.minY) * Math.abs(it.scaleY ?? 1)));
         const blendOpts = BLEND_MODES_OPT.map(([v, l]) => `<option value="${v}" ${(it.blendMode || 'source-over') === v ? 'selected' : ''}>${l}</option>`).join('');
         body.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-weight:700;">${symObj ? `${symObj.kind.toUpperCase()}: ${symObj.name}` : it.type.toUpperCase()}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${symObj ? `${symObj.kind.toUpperCase()}: ${symObj.name}` : (it.type === 'bitmap' && it.name ? `HD: ${it.name}` : it.type.toUpperCase())}</span>
             ${it.type === 'symbol' ? `<button class="pill-btn" id="ipSwapSymBtn">Swap...</button>` : ''}
           </div>
+          ${it.type === 'bitmap' ? `
+            <div style="font-size:10.5px;color:var(--text-muted);background:var(--bg-elevated);padding:5px 8px;border-radius:6px;border:1px solid var(--border);">
+              Native: <b>${Math.round(it.natW || it.w)}×${Math.round(it.natH || it.h)} px</b>${Math.max(it.natW || it.w, it.natH || it.h) >= 3200 ? ' • <b>4K</b>' : Math.max(it.natW || it.w, it.natH || it.h) >= 1920 ? ' • <b>HD/2K</b>' : ''}
+            </div>
+            <div class="preset-row">
+              <button class="pill-btn" id="ipFitStageBtn" style="flex:1;">Fit to Stage</button>
+              <button class="pill-btn" id="ipNativeSizeBtn" style="flex:1;">1:1 Native</button>
+            </div>
+          ` : ''}
           ${it.type === 'symbol' ? `<div class="field"><label>Instance Name</label><input id="ipInstName" type="text" class="input" placeholder="e.g. character_1" value="${it.instanceName || ''}"></div>` : ''}
           <div class="field-grid">
             <div class="field"><label>X</label><input id="ipX" type="number" class="input" value="${Math.round(it.x)}"></div>
@@ -4556,6 +4767,23 @@
           const liveInfo = getActiveSpanInfo(true);
           return (liveInfo && liveInfo.span.items.find(x => x.id === it.id)) || it;
         };
+        if (it.type === 'bitmap') {
+          body.querySelector('#ipFitStageBtn').onclick = () => {
+            const live = getLiveIt();
+            const fitSc = Math.min((state.project.width * 0.9) / Math.max(1, live.w), (state.project.height * 0.9) / Math.max(1, live.h));
+            live.scaleX = Number(fitSc.toFixed(4));
+            live.scaleY = Number(fitSc.toFixed(4));
+            live.x = state.project.width / 2;
+            live.y = state.project.height / 2;
+            pushHistory(); renderStage(); updateInspector(); showToast('Fitted to Stage (full HD kept)');
+          };
+          body.querySelector('#ipNativeSizeBtn').onclick = () => {
+            const live = getLiveIt();
+            live.scaleX = (live.scaleX ?? 1) < 0 ? -1 : 1;
+            live.scaleY = (live.scaleY ?? 1) < 0 ? -1 : 1;
+            pushHistory(); renderStage(); updateInspector(); showToast(`Native ${Math.round(live.w)}×${Math.round(live.h)} px`);
+          };
+        }
         if (it.type === 'symbol') {
           body.querySelector('#ipSwapSymBtn').onclick = () => openSwapSymbol(getLiveIt());
           body.querySelector('#ipFramePickerBtn').onclick = () => openFramePicker(getLiveIt());
@@ -4873,12 +5101,27 @@
     }
 
     if (state.inspectorTab === 'doc') {
+      const stagePresetDefs = [
+        [1280, 720, '720p HD'],
+        [1920, 1080, '1080p FHD'],
+        [2560, 1440, '2K QHD'],
+        [3840, 2160, '4K UHD'],
+        [1080, 1920, '9:16 FHD'],
+        [1080, 1080, '1:1 1080']
+      ];
+      const presetChipsHtml = stagePresetDefs.map(([pw, ph, pl]) =>
+        `<button type="button" class="preset-chip${state.project.width === pw && state.project.height === ph ? ' active' : ''}" data-dw="${pw}" data-dh="${ph}">${pl}</button>`
+      ).join('');
       body.innerHTML = `
         <div style="font-weight:700;">Document & Stage</div>
         <div class="field"><label>Project Title</label><input id="docName" class="input" value="${state.project.name}"></div>
+        <div class="field">
+          <label>Stage Resolution Presets</label>
+          <div class="preset-row" id="docStagePresets">${presetChipsHtml}</div>
+        </div>
         <div class="field-grid">
-          <div class="field"><label>W (px)</label><input id="docW" type="number" class="input" value="${state.project.width}"></div>
-          <div class="field"><label>H (px)</label><input id="docH" type="number" class="input" value="${state.project.height}"></div>
+          <div class="field"><label>W (px)</label><input id="docW" type="number" min="120" max="4096" class="input" value="${state.project.width}"></div>
+          <div class="field"><label>H (px)</label><input id="docH" type="number" min="120" max="4096" class="input" value="${state.project.height}"></div>
         </div>
         <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
           <input type="checkbox" id="docLink" ${state.linkStageRatio ? 'checked' : ''}/> Link Width & Height
@@ -4896,27 +5139,42 @@
         <button class="pill-btn primary" id="docSaveBtn">Apply Stage Settings</button>
       `;
       const docW = body.querySelector('#docW'), docH = body.querySelector('#docH');
+      const syncDocPresetChips = () => {
+        const wv = Number(docW.value), hv = Number(docH.value);
+        body.querySelectorAll('#docStagePresets .preset-chip').forEach(ch => {
+          ch.classList.toggle('active', Number(ch.dataset.dw) === wv && Number(ch.dataset.dh) === hv);
+        });
+      };
+      body.querySelectorAll('#docStagePresets .preset-chip').forEach(ch => {
+        ch.onclick = () => {
+          docW.value = ch.dataset.dw;
+          docH.value = ch.dataset.dh;
+          syncDocPresetChips();
+        };
+      });
       const ratio = state.project.width / Math.max(1, state.project.height);
-      docW.oninput = () => { if (body.querySelector('#docLink').checked) docH.value = Math.round((Number(docW.value) || 120) / ratio); };
-      docH.oninput = () => { if (body.querySelector('#docLink').checked) docW.value = Math.round((Number(docH.value) || 120) * ratio); };
+      docW.oninput = () => { if (body.querySelector('#docLink').checked) docH.value = Math.round((Number(docW.value) || 120) / ratio); syncDocPresetChips(); };
+      docH.oninput = () => { if (body.querySelector('#docLink').checked) docW.value = Math.round((Number(docH.value) || 120) * ratio); syncDocPresetChips(); };
       body.querySelector('#docSaveBtn').onclick = () => {
         const oldW = state.project.width, oldH = state.project.height;
-        const newW = clamp(Number(docW.value) || 1280, 120, 2560);
-        const newH = clamp(Number(docH.value) || 720, 120, 2560);
+        const newW = clamp(Number(docW.value) || 1280, 120, 4096);
+        const newH = clamp(Number(docH.value) || 720, 120, 4096);
         state.linkStageRatio = body.querySelector('#docLink').checked;
         state.scaleContentOnResize = body.querySelector('#docScaleContent').checked;
         state.pasteboardMatchStage = body.querySelector('#docPasteboard').checked;
         if (state.scaleContentOnResize && (newW !== oldW || newH !== oldH)) {
           const sx = newW / oldW, sy = newH / oldH;
-          getActiveLayers().forEach(l => l.spans.forEach(sp => sp.items.forEach(it => {
+          const sceneList = (state.project.scenes && state.project.scenes.length) ? state.project.scenes : [{ layers: getActiveLayers() }];
+          sceneList.forEach(sc => (sc.layers || []).forEach(l => (l.spans || []).forEach(sp => (sp.items || []).forEach(it => {
             it.x *= sx; it.y *= sy; it.scaleX = (it.scaleX ?? 1) * sx; it.scaleY = (it.scaleY ?? 1) * sy;
-          })));
+          }))));
         }
         state.project.name = body.querySelector('#docName').value.trim() || 'Animation';
         state.project.width = newW; state.project.height = newH;
         state.project.fps = clamp(Number(body.querySelector('#docFps').value) || 24, 1, 60);
         state.project.bgColor = body.querySelector('#docBg').value;
-        fitStageToView(); renderTimeline(); scheduleSave(); showToast('Stage Updated');
+        stageStatusText.textContent = `${newW}×${newH}`;
+        fitStageToView(); renderTimeline(); updateInspector(); scheduleSave(); showToast(`Stage updated: ${newW}×${newH}`);
       };
     }
   }
@@ -5795,8 +6053,9 @@
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving...';
         state.project.thumbnail = generateThumbnail();
+        const hasLocalAssets = collectProjectAssetIds(state.project).size > 0;
         await cloud.saveProjectToCloud(state.project);
-        showToast('Saved to your account!');
+        showToast(hasLocalAssets ? 'Rig saved to cloud (HD images stay local — use JSON backup)' : 'Saved to your account!');
         refreshProjects();
       } catch (err) {
         showToast(err && err.message ? err.message.slice(0, 60) : 'Cloud save failed');
@@ -5822,16 +6081,38 @@
     };
   });
   document.getElementById('btnCreateProj').onclick = async () => {
-    const p = createEmptyProject(document.getElementById('newProjName').value.trim(), Number(document.getElementById('newProjW').value), Number(document.getElementById('newProjH').value), Number(document.getElementById('newProjFps').value), document.getElementById('newProjBg').value);
-    await dbPutProject(p); loadProject(p); closeModal('projectsModal'); showToast('Project Created');
+    const w = clamp(Number(document.getElementById('newProjW').value) || 1920, 120, 4096);
+    const h = clamp(Number(document.getElementById('newProjH').value) || 1080, 120, 4096);
+    const p = createEmptyProject(document.getElementById('newProjName').value.trim(), w, h, Number(document.getElementById('newProjFps').value), document.getElementById('newProjBg').value);
+    await dbPutProject(p); loadProject(p); closeModal('projectsModal'); showToast(`Created ${w}×${h} project`);
   };
   document.getElementById('btnImportJson').onclick = () => document.getElementById('importJsonInput').click();
   document.getElementById('importJsonInput').onchange = (e) => {
-    const f = e.target.files[0]; if (!f) return;
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
     const r = new FileReader();
     r.onload = async () => {
-      try { const p = JSON.parse(r.result); if (!p.layers) throw 0; p.id = uid('proj'); await dbPutProject(p); loadProject(p); closeModal('projectsModal'); showToast('Imported!'); }
-      catch { showToast('Invalid JSON'); }
+      try {
+        const p = JSON.parse(r.result);
+        if (!p.layers && !p.scenes) throw 0;
+        if (p._assets && typeof p._assets === 'object') {
+          const entries = Object.entries(p._assets);
+          for (const [assetId, dataUrl] of entries) {
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+              const blob = await dataUrlToBlob(dataUrl);
+              await dbPutAsset({ id: assetId, blob, mime: blob.type || 'image/png', size: blob.size, createdAt: Date.now() });
+              registerCachedAssetBlob(assetId, blob);
+            }
+          }
+          delete p._assets;
+        }
+        p.id = uid('proj');
+        await dbPutProject(p);
+        loadProject(p);
+        closeModal('projectsModal');
+        showToast('Imported project!');
+      } catch { showToast('Invalid JSON'); }
     };
     r.readAsText(f);
   };
@@ -5842,7 +6123,9 @@
     state.activeSceneIdx = 0; ensureProjectScenes(state.project);
     state.editStack = []; state.activeLayerIdx = 0; state.currentFrame = 1; state.selectedItemIds = [];
     state.history = []; state.historyIdx = -1;
+    stageStatusText.textContent = `${state.project.width}×${state.project.height}`;
     updateBreadcrumb(); pushHistory(); fitStageToView(); renderAll();
+    preloadProjectAssets(state.project).then(() => renderStage());
   }
 
   /* =========================================================================
@@ -5851,6 +6134,8 @@
   function renderExportFrame(ctx, frame, ew, eh) {
     const W = state.project.width, H = state.project.height;
     ctx.setTransform(1,0,0,1,0,0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = state.project.bgColor || '#ffffff';
     ctx.fillRect(0, 0, ew, eh);
     const mat = new DOMMatrix().scale(ew / W, eh / H);
@@ -5936,9 +6221,22 @@
     const scenes = getExportScenesList();
     const fps = state.project.fps || 24;
     const totF = scenes.reduce((acc, sc) => acc + (sc.totalFrames || 24), 0);
-    document.getElementById('exportFrameInfo').value = `${scenes.length} scene(s) • ${totF} frames (${formatTimeSec(totF / Math.max(1, fps))}) @ ${fps} FPS`;
+    const W = state.project.width, H = state.project.height;
+    const scaleSel = document.getElementById('exportScale');
+    if (scaleSel && scaleSel.options.length >= 3) {
+      const resTag = Math.max(W, H) >= 3840 ? '4K' : Math.max(W, H) >= 2560 ? '2K' : Math.max(W, H) >= 1920 ? 'FHD' : 'HD';
+      scaleSel.options[0].textContent = `100% ${W}×${H} (${resTag})`;
+      scaleSel.options[1].textContent = `75% ${Math.round(W * 0.75)}×${Math.round(H * 0.75)}`;
+      scaleSel.options[2].textContent = `50% ${Math.round(W * 0.5)}×${Math.round(H * 0.5)}`;
+    }
+    const sc = Number(scaleSel ? scaleSel.value : 1) || 1;
+    const ew = Math.round(W * sc), eh = Math.round(H * sc);
+    const vidBtn = document.getElementById('btnExportVideo');
+    if (vidBtn) vidBtn.textContent = `🎬 Export ${ew}×${eh} Video (.webm/.mp4 + Audio)`;
+    document.getElementById('exportFrameInfo').value = `${ew}×${eh} • ${scenes.length} scene(s) • ${totF}f (${formatTimeSec(totF / Math.max(1, fps))}) @ ${fps} FPS`;
   }
   document.getElementById('exportScope').onchange = updateExportInfoField;
+  document.getElementById('exportScale').onchange = updateExportInfoField;
   document.getElementById('btnCancelExport').onclick = () => { exportAbortFlag = true; };
 
   document.getElementById('btnExport').onclick = () => {
@@ -5954,6 +6252,7 @@
       showToast('Use Video export for long animations!');
       return;
     }
+    await preloadProjectAssets(state.project);
     const sc = Number(document.getElementById('exportScale').value) || 0.75;
     const ew = Math.max(64, Math.round(state.project.width * sc)), eh = Math.max(64, Math.round(state.project.height * sc));
     const c = document.createElement('canvas'); c.width = ew; c.height = eh;
@@ -5973,6 +6272,7 @@
   };
   document.getElementById('btnExportVideo').onclick = async () => {
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { setExpProg(-1, 'Video export unsupported in this browser — use GIF!'); return; }
+    await preloadProjectAssets(state.project);
     exportAbortFlag = false;
     const cancelBtn = document.getElementById('btnCancelExport');
     cancelBtn.style.display = 'inline-flex';
@@ -6097,17 +6397,19 @@
     }
     showToast('Full Video Exported!');
   };
-  document.getElementById('btnExportPng').onclick = () => {
+  document.getElementById('btnExportPng').onclick = async () => {
+    await preloadProjectAssets(state.project);
     const c = document.createElement('canvas'); c.width = state.project.width; c.height = state.project.height;
     renderExportFrame(c.getContext('2d'), state.currentFrame, c.width, c.height);
-    c.toBlob(b => { downloadBlob(b, `${state.project.name}_F${state.currentFrame}.png`); setExpProg(100, 'Exported PNG'); });
+    c.toBlob(b => { downloadBlob(b, `${state.project.name}_F${state.currentFrame}.png`); setExpProg(100, `Exported ${c.width}×${c.height} PNG`); });
   };
-  document.getElementById('btnExportSprite').onclick = () => {
+  document.getElementById('btnExportSprite').onclick = async () => {
     const total = getTotalFrames();
     if (total > 240) {
       setExpProg(-1, `Sprite Sheet supports up to 240 frames (${total}f is too large) — use Video export!`);
       return;
     }
+    await preloadProjectAssets(state.project);
     const sc = Number(document.getElementById('exportScale').value) || 0.5;
     const fw = Math.max(48, Math.round(state.project.width * sc)), fh = Math.max(48, Math.round(state.project.height * sc));
     const cols = Math.ceil(Math.sqrt(total)), rows = Math.ceil(total / cols);
@@ -6116,9 +6418,23 @@
     for (let f = 1; f <= total; f++) { renderExportFrame(fcx, f, fw, fh); scx.drawImage(fc, ((f-1)%cols)*fw, Math.floor((f-1)/cols)*fh); }
     sh.toBlob(b => { downloadBlob(b, `${state.project.name}_spritesheet.png`); setExpProg(100, 'Exported Sprite Sheet'); });
   };
-  document.getElementById('btnExportJson').onclick = () => {
-    downloadBlob(new Blob([JSON.stringify(state.project, null, 2)], { type: 'application/json' }), `${state.project.name}.animcraft.json`);
-    setExpProg(100, 'Exported JSON backup');
+  document.getElementById('btnExportJson').onclick = async () => {
+    const assetIds = Array.from(collectProjectAssetIds(state.project));
+    const exportObj = deepClone(state.project);
+    if (assetIds.length) {
+      setExpProg(15, `Packaging ${assetIds.length} HD image(s)...`);
+      const _assets = {};
+      for (let i = 0; i < assetIds.length; i++) {
+        const rec = await dbGetAsset(assetIds[i]);
+        if (rec && rec.blob) {
+          _assets[assetIds[i]] = await blobToDataUrl(rec.blob);
+        }
+        setExpProg(15 + ((i + 1) / assetIds.length) * 80, `Packaging HD image ${i + 1}/${assetIds.length}...`);
+      }
+      exportObj._assets = _assets;
+    }
+    downloadBlob(new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' }), `${state.project.name}.animcraft.json`);
+    setExpProg(100, assetIds.length ? `Exported JSON backup (+${assetIds.length} HD images)` : 'Exported JSON backup');
   };
 
   /* =========================================================================
@@ -6542,60 +6858,296 @@
   });
   const closeAnMenu = () => anMenuPopover.classList.remove('open');
 
+  // HD / 4K Multi-Image Character Parts Importer (IndexedDB Blob backed — no 640px downscale!)
+  let pendingHdImportEntries = [];
+  function clearPendingHdPreviews() {
+    pendingHdImportEntries.forEach(ent => { if (ent.previewUrl) { try { URL.revokeObjectURL(ent.previewUrl); } catch {} } });
+    pendingHdImportEntries = [];
+  }
+  function loadHdImportPrefs() {
+    try {
+      const md = localStorage.getItem('animcraft_hd_maxdim');
+      const fm = localStorage.getItem('animcraft_hd_format');
+      const af = localStorage.getItem('animcraft_hd_autofit');
+      const sl = localStorage.getItem('animcraft_hd_seplayers');
+      if (md !== null) document.getElementById('hdImportMaxDim').value = md;
+      if (fm !== null) document.getElementById('hdImportFormat').value = fm;
+      if (af !== null) document.getElementById('hdImportAutoFit').checked = af === '1';
+      if (sl !== null) document.getElementById('hdImportSeparateLayers').checked = sl === '1';
+    } catch {}
+  }
+  function saveHdImportPrefs() {
+    try {
+      localStorage.setItem('animcraft_hd_maxdim', document.getElementById('hdImportMaxDim').value);
+      localStorage.setItem('animcraft_hd_format', document.getElementById('hdImportFormat').value);
+      localStorage.setItem('animcraft_hd_autofit', document.getElementById('hdImportAutoFit').checked ? '1' : '0');
+      localStorage.setItem('animcraft_hd_seplayers', document.getElementById('hdImportSeparateLayers').checked ? '1' : '0');
+    } catch {}
+  }
+  function updateHdImportHint() {
+    const maxDim = Number(document.getElementById('hdImportMaxDim').value) || 0;
+    const fmt = document.getElementById('hdImportFormat').value;
+    const hintEl = document.getElementById('hdImportHint');
+    if (!hintEl) return;
+    const count = pendingHdImportEntries.length;
+    const biggest = pendingHdImportEntries.reduce((m, e) => Math.max(m, e.w, e.h), 0);
+    const willResize = maxDim > 0 && biggest > maxDim;
+    const resTxt = maxDim === 0 ? 'Original native pixels (zero downscale)' : (willResize ? `Scaled cleanly to max ${maxDim}px` : `Kept at native ${biggest}px (already ≤ ${maxDim}px)`);
+    const fmtTxt = fmt === 'lossless' ? 'Lossless PNG/Original' : (fmt === 'webp-95' ? 'WebP 95% Ultra' : 'WebP 88% High');
+    hintEl.textContent = `${count} file(s) • ${resTxt} • ${fmtTxt}. Stored in fast IndexedDB Blob storage (smooth Undo/Redo & 4K export).`;
+  }
+  document.getElementById('hdImportMaxDim').onchange = updateHdImportHint;
+  document.getElementById('hdImportFormat').onchange = updateHdImportHint;
+  document.querySelectorAll('[data-close="hdImportModal"]').forEach(btn => {
+    btn.addEventListener('click', () => clearPendingHdPreviews());
+  });
+
+  function canvasToBlobAsync(cv, mime, quality) {
+    return new Promise((resolve) => {
+      if (cv.toBlob) {
+        cv.toBlob((blob) => resolve(blob), mime, quality);
+      } else {
+        dataUrlToBlob(cv.toDataURL(mime, quality)).then(resolve).catch(() => resolve(null));
+      }
+    });
+  }
+
   document.getElementById('menuImportImage').onclick = () => { closeAnMenu(); document.getElementById('importImageInput').click(); };
-  document.getElementById('importImageInput').addEventListener('change', (e) => {
-    const file = e.target.files[0];
+  document.getElementById('importImageInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []).filter(f => f && (!f.type || f.type.startsWith('image/')));
     e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 640;
-        const sc = Math.min(1, maxDim / Math.max(1, img.width, img.height));
-        const dw = Math.max(16, Math.round(img.width * sc));
-        const dh = Math.max(16, Math.round(img.height * sc));
+    if (!files.length) return;
+    clearPendingHdPreviews();
+    loadHdImportPrefs();
+    document.getElementById('hdImportProgressWrap').classList.remove('active');
+    document.getElementById('hdImportProgressFill').style.width = '0%';
+    const confirmBtn = document.getElementById('btnConfirmHdImport');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = files.length > 1 ? `Import ${files.length} HD Parts` : 'Import HD Image';
+
+    const listEl = document.getElementById('hdImportFileList');
+    listEl.innerHTML = '<div style="font-size:11px;color:var(--text-muted);padding:4px 0;">Reading image dimensions...</div>';
+    openModal('hdImportModal');
+
+    const loaded = [];
+    for (const file of files) {
+      const previewUrl = URL.createObjectURL(file);
+      const dims = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || img.width || 0, h: img.naturalHeight || img.height || 0 });
+        img.onerror = () => resolve({ w: 0, h: 0 });
+        img.src = previewUrl;
+      });
+      if (dims.w > 0 && dims.h > 0) {
+        loaded.push({ file, previewUrl, w: dims.w, h: dims.h });
+      } else {
+        try { URL.revokeObjectURL(previewUrl); } catch {}
+      }
+    }
+    if (!loaded.length) {
+      closeModal('hdImportModal');
+      showToast('Could not read selected image(s)');
+      return;
+    }
+    pendingHdImportEntries = loaded;
+    listEl.innerHTML = '';
+    loaded.forEach(ent => {
+      const row = document.createElement('div');
+      row.className = 'list-card';
+      row.style.padding = '5px 7px';
+      const th = document.createElement('img');
+      th.className = 'thumb-box';
+      th.style.width = '36px'; th.style.height = '36px';
+      th.src = ent.previewUrl;
+      const meta = document.createElement('div');
+      meta.style.cssText = 'flex:1;min-width:0;';
+      const badge = Math.max(ent.w, ent.h) >= 3200 ? ' • 4K' : Math.max(ent.w, ent.h) >= 1920 ? ' • HD/2K' : '';
+      const nameDiv = document.createElement('div');
+      nameDiv.style.cssText = 'font-weight:700;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      nameDiv.textContent = ent.file.name;
+      const infoDiv = document.createElement('div');
+      infoDiv.style.cssText = 'font-size:10px;color:var(--text-muted);';
+      infoDiv.textContent = `${ent.w}×${ent.h} px • ${formatBytes(ent.file.size)}${badge}`;
+      meta.append(nameDiv, infoDiv);
+      row.append(th, meta);
+      listEl.appendChild(row);
+    });
+    updateHdImportHint();
+  });
+
+  document.getElementById('btnConfirmHdImport').onclick = async () => {
+    if (!pendingHdImportEntries.length) return;
+    saveHdImportPrefs();
+    const maxDim = Number(document.getElementById('hdImportMaxDim').value) || 0;
+    const fmt = document.getElementById('hdImportFormat').value;
+    const autoFit = document.getElementById('hdImportAutoFit').checked;
+    const separateLayers = document.getElementById('hdImportSeparateLayers').checked;
+    const btn = document.getElementById('btnConfirmHdImport');
+    const progWrap = document.getElementById('hdImportProgressWrap');
+    const progFill = document.getElementById('hdImportProgressFill');
+    btn.disabled = true;
+    progWrap.classList.add('active');
+    progFill.style.width = '5%';
+
+    const entries = pendingHdImportEntries.slice();
+    const newSelectedIds = [];
+    const importedSummary = [];
+    const total = entries.length;
+
+    let baseLayer = null;
+    if (!separateLayers) {
+      baseLayer = getActiveLayer();
+      if (!baseLayer || baseLayer.locked || baseLayer.type === 'folder' || baseLayer.type === 'camera' || baseLayer.type === 'audio') {
+        baseLayer = getActiveLayers().find(l => !l.locked && (!l.type || l.type === 'normal'));
+        if (!baseLayer) {
+          btn.disabled = false;
+          progWrap.classList.remove('active');
+          showToast('Unlock a drawing layer first');
+          return;
+        }
+        state.activeLayerIdx = getActiveLayers().indexOf(baseLayer);
+      }
+      splitSpanAt(baseLayer, state.currentFrame, false);
+    }
+
+    for (let i = 0; i < total; i++) {
+      const ent = entries[i];
+      progFill.style.width = `${Math.round(((i + 0.15) / total) * 100)}%`;
+      const img = await new Promise((resolve) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => resolve(null);
+        el.src = ent.previewUrl;
+      });
+      if (!img) continue;
+
+      const natW = img.naturalWidth || ent.w;
+      const natH = img.naturalHeight || ent.h;
+      const sc = maxDim > 0 ? Math.min(1, maxDim / Math.max(1, natW, natH)) : 1;
+      const dw = Math.max(1, Math.round(natW * sc));
+      const dh = Math.max(1, Math.round(natH * sc));
+      const needsResize = dw !== natW || dh !== natH;
+
+      let outBlob = ent.file;
+      if (fmt === 'lossless') {
+        if (needsResize) {
+          const cv = document.createElement('canvas');
+          cv.width = dw; cv.height = dh;
+          const cx = cv.getContext('2d');
+          cx.imageSmoothingEnabled = true;
+          cx.imageSmoothingQuality = 'high';
+          cx.drawImage(img, 0, 0, dw, dh);
+          const pngBlob = await canvasToBlobAsync(cv, 'image/png', 1);
+          if (pngBlob) outBlob = pngBlob;
+        }
+      } else {
+        const q = fmt === 'webp-95' ? 0.95 : 0.88;
         const cv = document.createElement('canvas');
         cv.width = dw; cv.height = dh;
-        cv.getContext('2d').drawImage(img, 0, 0, dw, dh);
-        const dataUrl = (dw <= 256 && dh <= 256) ? cv.toDataURL('image/png') : cv.toDataURL('image/webp', 0.82);
+        const cx = cv.getContext('2d');
+        cx.imageSmoothingEnabled = true;
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(img, 0, 0, dw, dh);
+        const wb = await canvasToBlobAsync(cv, 'image/webp', q);
+        if (wb) outBlob = wb;
+      }
 
-        let layer = getActiveLayer();
-        if (!layer || layer.locked || layer.type === 'folder' || layer.type === 'camera' || layer.type === 'audio') {
-          const fallback = getActiveLayers().find(l => !l.locked && (!l.type || l.type === 'normal'));
-          if (!fallback) { showToast('Unlock a drawing layer first'); return; }
-          layer = fallback;
-          state.activeLayerIdx = getActiveLayers().indexOf(fallback);
-        }
-        splitSpanAt(layer, state.currentFrame, false);
-        const info = getSpanAt(layer, state.currentFrame);
-        if (!info) return;
-        const item = {
-          id: uid('it'),
-          type: 'bitmap',
-          x: state.project.width / 2,
-          y: state.project.height / 2,
-          w: dw,
-          h: dh,
-          dataUrl,
-          rotation: 0,
-          scaleX: 1,
-          scaleY: 1,
-          opacity: 1
+      const assetId = uid('img');
+      const storedInIdb = await dbPutAsset({
+        id: assetId,
+        blob: outBlob,
+        mime: outBlob.type || 'image/png',
+        w: dw,
+        h: dh,
+        name: ent.file.name,
+        size: outBlob.size,
+        createdAt: Date.now()
+      });
+
+      let inlineDataUrl = null;
+      if (storedInIdb) {
+        const cachedImg = registerCachedAssetBlob(assetId, outBlob);
+        await new Promise(res => {
+          if (cachedImg.complete && cachedImg.naturalWidth > 0) res();
+          else { cachedImg.onload = res; cachedImg.onerror = res; }
+        });
+      } else {
+        inlineDataUrl = await blobToDataUrl(outBlob);
+        getCachedImage(inlineDataUrl, () => renderStage());
+      }
+
+      let fitScale = 1;
+      if (autoFit && (dw > state.project.width * 0.85 || dh > state.project.height * 0.85)) {
+        fitScale = Number(Math.min((state.project.width * 0.82) / dw, (state.project.height * 0.82) / dh).toFixed(4));
+      }
+
+      const cleanName = ent.file.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Part';
+      let targetSpan = null;
+      if (separateLayers) {
+        const newLayer = {
+          id: uid('lay'),
+          name: cleanName,
+          type: 'normal',
+          visible: true,
+          locked: false,
+          outline: false,
+          spans: [{ id: uid('sp'), startFrame: 1, endFrame: getTotalFrames(), tweenType: 'none', ease: 'linear', items: [] }]
         };
-        info.span.items.push(item);
-        state.selectedItemIds = [item.id];
-        setActiveTool('select');
-        pushHistory();
-        renderTimeline();
-        renderStage();
-        updateInspector();
-        showToast(`Imported ${dw}×${dh} image`);
+        getActiveLayers().unshift(newLayer);
+        state.activeLayerIdx = 0;
+        splitSpanAt(newLayer, state.currentFrame, false);
+        const spInfo = getSpanAt(newLayer, state.currentFrame);
+        targetSpan = spInfo ? spInfo.span : newLayer.spans[0];
+      } else {
+        const spInfo = getSpanAt(baseLayer, state.currentFrame);
+        targetSpan = spInfo ? spInfo.span : null;
+      }
+      if (!targetSpan) continue;
+
+      const offset = separateLayers ? 0 : (i * 28);
+      const item = {
+        id: uid('it'),
+        type: 'bitmap',
+        name: cleanName,
+        x: state.project.width / 2 + offset,
+        y: state.project.height / 2 + offset,
+        w: dw,
+        h: dh,
+        natW: dw,
+        natH: dh,
+        rotation: 0,
+        scaleX: fitScale,
+        scaleY: fitScale,
+        opacity: 1
       };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+      if (storedInIdb) item.assetId = assetId;
+      else item.dataUrl = inlineDataUrl;
+
+      targetSpan.items.push(item);
+      newSelectedIds.push(item.id);
+      importedSummary.push(`${dw}×${dh}`);
+      progFill.style.width = `${Math.round(((i + 1) / total) * 100)}%`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    clearPendingHdPreviews();
+    btn.disabled = false;
+    progWrap.classList.remove('active');
+    closeModal('hdImportModal');
+
+    if (newSelectedIds.length) {
+      state.selectedItemIds = separateLayers ? [newSelectedIds[newSelectedIds.length - 1]] : newSelectedIds;
+      setActiveTool('select');
+      pushHistory();
+      renderTimeline();
+      renderStage();
+      updateInspector();
+      const firstDim = importedSummary[0] || '';
+      showToast(newSelectedIds.length === 1 ? `Imported HD ${firstDim}` : `Imported ${newSelectedIds.length} HD parts (${firstDim}...)`);
+    } else {
+      showToast('No images were imported');
+    }
+  };
 
   document.getElementById('menuImportAudio').onclick = () => { closeAnMenu(); document.getElementById('audioFileInput').click(); };
   document.getElementById('menuProjects').onclick = () => { closeAnMenu(); document.getElementById('btnProjects').click(); };
@@ -6768,6 +7320,7 @@
     const r = stageWrap.getBoundingClientRect();
     if (r.width > 20 && r.height > 20) { hasInitialFit = true; fitStageToView(); }
     stageStatusText.textContent = `${state.project.width}×${state.project.height}`;
+    preloadProjectAssets(state.project).then(() => renderStage());
   }
 
   init();
