@@ -644,6 +644,7 @@
         <button class="tl-btn" id="btnCycleTween" title="Cycle Tween: None → Classic → Motion → Shape">Tw:Off</button>
         <button class="tl-btn" id="btnExtendFrame" title="Insert Frame (F5)">+F</button>
         <button class="tl-btn" id="btnRemoveFrame" title="Remove Frame (Shift+F5)">-F</button>
+        <button class="tl-btn" id="btnDurationMenu" title="Extend Timeline by Seconds / Minutes">+Time</button>
         <button class="tl-btn" id="btnCopyFrame" title="Copy Frame">Copy</button>
         <button class="tl-btn" id="btnPasteFrame" title="Paste Frame">Paste</button>
       </div>
@@ -924,34 +925,82 @@
   </div>
 </div>
 
+<!-- TIMELINE DURATION MODAL (+1s / +1min) -->
+<div class="modal-backdrop" id="durationModal">
+  <div class="modal-card" style="max-width:360px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Timeline Duration (+Time)</h3>
+      <button class="icon-btn" data-close="durationModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="durSummaryText" style="font-size:12px;color:var(--text-muted);font-family:var(--font-mono);"></div>
+      <div style="font-size:11px;font-weight:700;color:var(--text-muted);">Quick Extend Active Timeline</div>
+      <div class="preset-row">
+        <button class="preset-chip" data-addsec="1">+1 sec</button>
+        <button class="preset-chip" data-addsec="5">+5 sec</button>
+        <button class="preset-chip" data-addsec="30">+30 sec</button>
+        <button class="preset-chip" data-addsec="60">+1 min</button>
+        <button class="preset-chip" data-addsec="180">+3 min</button>
+      </div>
+      <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-top:4px;">Or Set Exact Length</div>
+      <div class="field-grid">
+        <div class="field"><label>Minutes</label><input type="number" id="durMinInput" class="input" min="0" max="15" value="0" /></div>
+        <div class="field"><label>Seconds</label><input type="number" id="durSecInput" class="input" min="1" max="59" value="10" /></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+        <input type="checkbox" id="durExtendLayers" checked /> Auto-stretch last frames/backgrounds to end
+      </label>
+      <button class="pill-btn primary" id="btnApplyDuration">Set Exact Duration</button>
+    </div>
+  </div>
+</div>
+
 <!-- EXPORT MODAL -->
 <div class="modal-backdrop" id="exportModal">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title">Export Animation (100% Offline)</h3>
+      <h3 class="modal-title">Export Movie & Assets (Offline)</h3>
       <button class="icon-btn" data-close="exportModal">✕</button>
     </div>
     <div class="modal-body">
+      <div class="field">
+        <label>Export Scope</label>
+        <select id="exportScope" class="input">
+          <option value="all">All Story Scenes (Full Cartoon Movie)</option>
+          <option value="current">Current Scene Only</option>
+        </select>
+      </div>
       <div class="field-grid">
         <div class="field">
-          <label>Resolution Scale</label>
+          <label>Resolution Quality</label>
           <select id="exportScale" class="input">
-            <option value="1">100% (Native)</option>
-            <option value="0.75">75% (Medium)</option>
-            <option value="0.5" selected>50% (Mobile Fast)</option>
+            <option value="1" selected>100% Full HD (Native)</option>
+            <option value="0.75">75% HD (Balanced)</option>
+            <option value="0.5">50% Mobile Fast</option>
           </select>
         </div>
-        <div class="field"><label>Timeline Info</label><input type="text" id="exportFrameInfo" class="input" readonly /></div>
+        <div class="field">
+          <label>Video Quality (Bitrate)</label>
+          <select id="exportBitrate" class="input">
+            <option value="8000000" selected>High Quality (8 Mbps)</option>
+            <option value="12000000">Ultra Studio (12 Mbps)</option>
+            <option value="4000000">Standard (4 Mbps)</option>
+          </select>
+        </div>
       </div>
+      <div class="field"><label>Timeline / Movie Info</label><input type="text" id="exportFrameInfo" class="input" readonly /></div>
       <div class="progress-bar-wrap" id="exportProgressWrap"><div class="progress-bar-fill" id="exportProgressFill"></div></div>
-      <div id="exportStatusText" style="font-size:11.5px; color:var(--text-muted); min-height:15px;"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="exportStatusText" style="font-size:11.5px; color:var(--text-muted); min-height:15px;"></div>
+        <button class="pill-btn" id="btnCancelExport" style="display:none;height:24px;font-size:10.5px;color:#fca5a5;">Stop Export</button>
+      </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button class="pill-btn primary" id="btnExportGif" style="height:38px;">Animated GIF (.gif)</button>
-        <button class="pill-btn primary" id="btnExportVideo" style="height:38px;">Video (.webm/.mp4)</button>
+        <button class="pill-btn primary" id="btnExportVideo" style="height:40px;grid-column:span 2;">🎬 Export Full HD Video (.webm/.mp4 + Audio)</button>
+        <button class="pill-btn" id="btnExportGif" style="height:36px;">Animated GIF (.gif)</button>
         <button class="pill-btn" id="btnExportPng" style="height:36px;">Current Frame (.png)</button>
         <button class="pill-btn" id="btnExportSprite" style="height:36px;">Sprite Sheet (.png)</button>
+        <button class="pill-btn" id="btnExportJson" style="height:36px;">Backup (.json)</button>
       </div>
-      <button class="pill-btn" id="btnExportJson" style="height:34px; width:100%;">Backup Project (.animcraft.json)</button>
     </div>
   </div>
 </div>
@@ -4835,12 +4884,16 @@
   /* =========================================================================
      TIMELINE, LAYERS (NORMAL/MASK/GUIDE/CAMERA/AUDIO), AUDIO WAVEFORM
      ========================================================================= */
-  function renderTimeline() {
+  let tlWinStart = 1, tlWinEnd = 1;
+
+  function renderTimeline(skipLayers = false) {
     const layersList = document.getElementById('layersList');
     const framesRuler = document.getElementById('framesRuler');
     const framesRows = document.getElementById('framesRows');
+    const fp = document.getElementById('framesPane');
     const total = getTotalFrames();
     const layers = getActiveLayers();
+    const cw = state.tlCellW || 22;
 
     document.getElementById('fpsBadge').textContent = `${state.project.fps} fps`;
     document.getElementById('projectTitleLabel').textContent = state.project.name;
@@ -4860,82 +4913,96 @@
     });
 
     // Layers List
-    layersList.innerHTML = '';
-    layers.forEach((layer, idx) => {
-      if (hiddenByFolder[idx]) return;
-      const aboveIsMask = idx > 0 && layers[idx - 1].type === 'mask';
-      const row = document.createElement('div');
-      row.className = 'layer-row' + (idx === state.activeLayerIdx ? ' active' : '') + (aboveIsMask ? ' masked-child' : '');
-      if (isFolderChild[idx] && !aboveIsMask) row.style.paddingLeft = '14px';
-      row.onclick = () => { state.activeLayerIdx = idx; state.selectedItemIds = []; renderTimeline(); renderStage(); };
+    if (!skipLayers) {
+      layersList.innerHTML = '';
+      layers.forEach((layer, idx) => {
+        if (hiddenByFolder[idx]) return;
+        const aboveIsMask = idx > 0 && layers[idx - 1].type === 'mask';
+        const row = document.createElement('div');
+        row.className = 'layer-row' + (idx === state.activeLayerIdx ? ' active' : '') + (aboveIsMask ? ' masked-child' : '');
+        if (isFolderChild[idx] && !aboveIsMask) row.style.paddingLeft = '14px';
+        row.onclick = () => { state.activeLayerIdx = idx; state.selectedItemIds = []; renderTimeline(); renderStage(); };
 
-      if (layer.type === 'folder') {
-        const foldBtn = document.createElement('button');
-        foldBtn.className = 'mini-icon-btn';
-        foldBtn.style.width = '14px';
-        foldBtn.textContent = layer.collapsed ? '▸' : '▾';
-        foldBtn.onclick = (e) => { e.stopPropagation(); layer.collapsed = !layer.collapsed; renderTimeline(); scheduleSave(); };
-        row.appendChild(foldBtn);
-      }
-
-      const typeIcons = { normal: '📄', folder: '📁', mask: '🎭', guide: '〰️', camera: '🎥', audio: '🔊' };
-      const tBadge = document.createElement('span');
-      tBadge.className = 'layer-type-badge';
-      tBadge.textContent = typeIcons[layer.type || 'normal'] || '📄';
-
-      const cDot = document.createElement('span');
-      cDot.className = 'layer-color-dot';
-      const lCol = layer.color || LAYER_PALETTE[idx % LAYER_PALETTE.length];
-      cDot.style.background = lCol;
-      cDot.title = 'Cycle layer color';
-      cDot.onclick = (e) => {
-        e.stopPropagation();
-        const nextIdx = (LAYER_PALETTE.indexOf(lCol) + 1) % LAYER_PALETTE.length;
-        layer.color = LAYER_PALETTE[nextIdx];
-        renderTimeline(); scheduleSave();
-      };
-
-      const eyeBtn = document.createElement('button');
-      eyeBtn.className = 'layer-flag' + (layer.visible ? '' : ' off');
-      eyeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-      eyeBtn.onclick = (e) => {
-        e.stopPropagation();
-        layer.visible = !layer.visible;
         if (layer.type === 'folder') {
-          for (let j = idx + 1; j < layers.length && layers[j].type !== 'folder'; j++) layers[j].visible = layer.visible;
+          const foldBtn = document.createElement('button');
+          foldBtn.className = 'mini-icon-btn';
+          foldBtn.style.width = '14px';
+          foldBtn.textContent = layer.collapsed ? '▸' : '▾';
+          foldBtn.onclick = (e) => { e.stopPropagation(); layer.collapsed = !layer.collapsed; renderTimeline(); scheduleSave(); };
+          row.appendChild(foldBtn);
         }
-        renderTimeline(); renderStage(); scheduleSave();
-      };
 
-      const lockBtn = document.createElement('button');
-      lockBtn.className = 'layer-flag' + (layer.locked ? ' locked' : ' off');
-      lockBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
-      lockBtn.onclick = (e) => { e.stopPropagation(); layer.locked = !layer.locked; renderTimeline(); scheduleSave(); };
+        const typeIcons = { normal: '📄', folder: '📁', mask: '🎭', guide: '〰️', camera: '🎥', audio: '🔊' };
+        const tBadge = document.createElement('span');
+        tBadge.className = 'layer-type-badge';
+        tBadge.textContent = typeIcons[layer.type || 'normal'] || '📄';
 
-      const outBtn = document.createElement('button');
-      outBtn.className = 'layer-flag' + (layer.outline ? ' outlined' : ' off');
-      outBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>';
-      outBtn.onclick = (e) => { e.stopPropagation(); layer.outline = !layer.outline; renderTimeline(); renderStage(); };
+        const cDot = document.createElement('span');
+        cDot.className = 'layer-color-dot';
+        const lCol = layer.color || LAYER_PALETTE[idx % LAYER_PALETTE.length];
+        cDot.style.background = lCol;
+        cDot.title = 'Cycle layer color';
+        cDot.onclick = (e) => {
+          e.stopPropagation();
+          const nextIdx = (LAYER_PALETTE.indexOf(lCol) + 1) % LAYER_PALETTE.length;
+          layer.color = LAYER_PALETTE[nextIdx];
+          renderTimeline(); scheduleSave();
+        };
 
-      const nameEl = document.createElement('span');
-      nameEl.className = 'layer-name';
-      nameEl.textContent = layer.name;
-      nameEl.ondblclick = (e) => {
-        e.stopPropagation();
-        const nv = prompt('Rename Layer:', layer.name);
-        if (nv && nv.trim()) { layer.name = nv.trim(); renderTimeline(); scheduleSave(); }
-      };
+        const eyeBtn = document.createElement('button');
+        eyeBtn.className = 'layer-flag' + (layer.visible ? '' : ' off');
+        eyeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+        eyeBtn.onclick = (e) => {
+          e.stopPropagation();
+          layer.visible = !layer.visible;
+          if (layer.type === 'folder') {
+            for (let j = idx + 1; j < layers.length && layers[j].type !== 'folder'; j++) layers[j].visible = layer.visible;
+          }
+          renderTimeline(); renderStage(); scheduleSave();
+        };
 
-      row.append(tBadge, cDot, eyeBtn, lockBtn, outBtn, nameEl);
-      layersList.appendChild(row);
-    });
+        const lockBtn = document.createElement('button');
+        lockBtn.className = 'layer-flag' + (layer.locked ? ' locked' : ' off');
+        lockBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+        lockBtn.onclick = (e) => { e.stopPropagation(); layer.locked = !layer.locked; renderTimeline(); scheduleSave(); };
+
+        const outBtn = document.createElement('button');
+        outBtn.className = 'layer-flag' + (layer.outline ? ' outlined' : ' off');
+        outBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>';
+        outBtn.onclick = (e) => { e.stopPropagation(); layer.outline = !layer.outline; renderTimeline(); renderStage(); };
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'layer-name';
+        nameEl.textContent = layer.name;
+        nameEl.ondblclick = (e) => {
+          e.stopPropagation();
+          const nv = prompt('Rename Layer:', layer.name);
+          if (nv && nv.trim()) { layer.name = nv.trim(); renderTimeline(); scheduleSave(); }
+        };
+
+        row.append(tBadge, cDot, eyeBtn, lockBtn, outBtn, nameEl);
+        layersList.appendChild(row);
+      });
+    }
+
+    // Windowed Virtualization: only build visible frame cells (+ buffer) so 10,000+ frame timelines run at 60fps on mobile!
+    const viewW = (fp && fp.clientWidth) ? fp.clientWidth : 480;
+    const sLeft = fp ? fp.scrollLeft : 0;
+    tlWinStart = Math.max(1, Math.floor(sLeft / cw) - 18);
+    tlWinEnd = Math.min(total, Math.ceil((sLeft + viewW) / cw) + 28);
+    const totalW = total * cw;
+    const padLeft = (tlWinStart - 1) * cw;
 
     // Ruler
     framesRuler.innerHTML = '';
-    for (let f = 1; f <= total; f++) {
+    framesRuler.style.width = `${totalW}px`;
+    framesRuler.style.boxSizing = 'border-box';
+    framesRuler.style.paddingLeft = `${padLeft}px`;
+    for (let f = tlWinStart; f <= tlWinEnd; f++) {
       const cell = document.createElement('div');
       const isMajor = f === 1 || f % 5 === 0;
       cell.className = 'ruler-cell' + (isMajor ? ' major' : '') + (f === state.currentFrame ? ' current' : '');
+      cell.dataset.f = String(f);
       cell.textContent = isMajor ? String(f) : '·';
       framesRuler.appendChild(cell);
     }
@@ -4943,20 +5010,25 @@
     // Frame Rows
     const playhead = document.getElementById('playheadLine');
     framesRows.innerHTML = '';
+    framesRows.style.width = `${totalW}px`;
     framesRows.appendChild(playhead);
 
     layers.forEach((layer, lIdx) => {
       if (hiddenByFolder[lIdx]) return;
       const row = document.createElement('div');
       row.className = 'frame-row' + (lIdx === state.activeLayerIdx ? ' active' : '');
+      row.style.width = `${totalW}px`;
+      row.style.boxSizing = 'border-box';
+      row.style.paddingLeft = `${padLeft}px`;
 
       if (layer.type === 'folder') {
         row.style.background = 'rgba(255,255,255,0.03)';
       }
 
-      for (let f = 1; f <= total; f++) {
+      for (let f = tlWinStart; f <= tlWinEnd; f++) {
         const cell = document.createElement('div');
         cell.className = 'frame-cell';
+        cell.dataset.f = String(f);
         if (layer.type !== 'folder') {
           const info = getSpanAt(layer, f);
           if (info) {
@@ -4982,11 +5054,12 @@
         row.appendChild(cell);
       }
 
-      // Draw Audio Waveform across cells if audio layer!
+      // Draw Audio Waveform (capped canvas width, CSS stretched across full duration so long tracks never fail!)
       if (layer.type === 'audio' && layer.audioPeaks && layer.audioPeaks.length) {
         const wc = document.createElement('canvas');
         wc.className = 'audio-wave-canvas';
-        wc.width = total * (state.tlCellW || 22); wc.height = 24;
+        wc.width = Math.min(totalW, 2048); wc.height = 24;
+        wc.style.width = `${totalW}px`;
         const wcx = wc.getContext('2d');
         wcx.fillStyle = '#22c55e';
         const step = wc.width / layer.audioPeaks.length;
@@ -5003,6 +5076,12 @@
     updateFrameIndicators();
   }
 
+  function formatTimeSec(sec) {
+    const m = Math.floor(sec / 60);
+    const s = (sec % 60).toFixed(1);
+    return m > 0 ? `${m}:${s.padStart(4, '0')}` : `${s} s`;
+  }
+
   function updateFrameIndicators() {
     const total = getTotalFrames();
     const fps = state.project.fps || 24;
@@ -5013,11 +5092,11 @@
     const tlTc = document.getElementById('tlTimecode');
     if (tlFn) tlFn.textContent = `F ${state.currentFrame}`;
     if (tlFps) tlFps.textContent = `${fps.toFixed(2)} fps`;
-    if (tlTc) tlTc.textContent = `${((state.currentFrame - 1) / Math.max(1, fps)).toFixed(1)} s`;
+    if (tlTc) tlTc.textContent = formatTimeSec((state.currentFrame - 1) / Math.max(1, fps));
 
     const playhead = document.getElementById('playheadLine');
     if (playhead) playhead.style.left = `${(state.currentFrame - 1) * cw + Math.floor(cw / 2) - 1}px`;
-    document.querySelectorAll('.ruler-cell').forEach((c, idx) => c.classList.toggle('current', idx + 1 === state.currentFrame));
+    document.querySelectorAll('.ruler-cell').forEach(c => c.classList.toggle('current', Number(c.dataset.f) === state.currentFrame));
 
     const info = getSpanAt(getActiveLayer(), state.currentFrame);
     const tw = info ? (info.span.tweenType || (info.span.tween ? 'classic' : 'none')) : 'none';
@@ -5026,7 +5105,7 @@
     btn.textContent = { none: 'Tw:Off', classic: 'Cls Tw', motion: 'Mot Tw', shape: 'Shp Tw' }[tw] || 'Tw:Off';
   }
 
-  // Ruler scrubbing
+  // Ruler scrubbing & windowed horizontal scroll
   const framesRuler = document.getElementById('framesRuler');
   const framesPane = document.getElementById('framesPane');
   let scrubbingRuler = false;
@@ -5039,18 +5118,82 @@
   framesRuler.addEventListener('pointerdown', (e) => { scrubbingRuler = true; framesRuler.setPointerCapture(e.pointerId); scrubAt(e.clientX); });
   framesRuler.addEventListener('pointermove', (e) => { if (scrubbingRuler) scrubAt(e.clientX); });
   framesRuler.addEventListener('pointerup', () => { if (scrubbingRuler) { scrubbingRuler = false; renderTimeline(); } });
-  framesPane.addEventListener('scroll', () => { document.getElementById('layersList').scrollTop = framesPane.scrollTop; });
+  framesPane.addEventListener('scroll', () => {
+    document.getElementById('layersList').scrollTop = framesPane.scrollTop;
+    const cw = state.tlCellW || 22;
+    const total = getTotalFrames();
+    const firstVis = Math.floor(framesPane.scrollLeft / cw) + 1;
+    const lastVis = Math.ceil((framesPane.scrollLeft + (framesPane.clientWidth || 320)) / cw);
+    if ((firstVis < tlWinStart + 4 && tlWinStart > 1) || (lastVis > tlWinEnd - 4 && tlWinEnd < total)) {
+      renderTimeline(true);
+    }
+  });
 
   function goToFrame(f) {
     state.currentFrame = clamp(f, 1, getTotalFrames());
     state.selectedItemIds = [];
-    updateFrameIndicators();
+    const cw = state.tlCellW || 22;
+    if (state.currentFrame < tlWinStart + 2 || state.currentFrame > tlWinEnd - 2) {
+      framesPane.scrollLeft = Math.max(0, (state.currentFrame - 5) * cw);
+      renderTimeline(true);
+    } else {
+      updateFrameIndicators();
+    }
     renderStage();
   }
 
   /* =========================================================================
      TIMELINE & LAYER ACTIONS
      ========================================================================= */
+  function setSceneDurationFrames(newTotal, extendLayers = true) {
+    const targetTotal = clamp(Math.round(newTotal), 2, 25000);
+    const layers = getActiveLayers();
+    layers.forEach(l => {
+      if (!l.spans || !l.spans.length) return;
+      if (extendLayers && targetTotal > getTotalFrames()) {
+        l.spans[l.spans.length - 1].endFrame = targetTotal;
+      } else if (targetTotal < getTotalFrames()) {
+        l.spans = l.spans.filter(sp => sp.startFrame <= targetTotal);
+        if (!l.spans.length) l.spans.push({ id: uid('sp'), startFrame: 1, endFrame: targetTotal, tweenType: 'none', ease: 'linear', items: [] });
+        else l.spans[l.spans.length - 1].endFrame = targetTotal;
+      }
+    });
+    setTotalFrames(targetTotal);
+    state.currentFrame = clamp(state.currentFrame, 1, targetTotal);
+    pushHistory(); renderTimeline(); renderStage();
+    const sec = (targetTotal / Math.max(1, state.project.fps || 24)).toFixed(1);
+    showToast(`Timeline: ${targetTotal}f (${formatTimeSec(Number(sec))})`);
+  }
+
+  function refreshDurationModalText() {
+    const total = getTotalFrames();
+    const fps = state.project.fps || 24;
+    const sec = total / Math.max(1, fps);
+    const txt = document.getElementById('durSummaryText');
+    if (txt) txt.textContent = `Current: ${total} frames (${formatTimeSec(sec)}) @ ${fps} fps`;
+    const m = Math.floor(sec / 60), s = Math.max(1, Math.round(sec % 60));
+    document.getElementById('durMinInput').value = m;
+    document.getElementById('durSecInput').value = s;
+  }
+
+  document.getElementById('btnDurationMenu').onclick = () => { refreshDurationModalText(); openModal('durationModal'); };
+  document.querySelectorAll('#durationModal [data-addsec]').forEach(btn => {
+    btn.onclick = () => {
+      const addSec = Number(btn.dataset.addsec) || 1;
+      const fps = state.project.fps || 24;
+      setSceneDurationFrames(getTotalFrames() + Math.round(addSec * fps), document.getElementById('durExtendLayers').checked);
+      refreshDurationModalText();
+    };
+  });
+  document.getElementById('btnApplyDuration').onclick = () => {
+    const mins = Math.max(0, Number(document.getElementById('durMinInput').value) || 0);
+    const secs = Math.max(0, Number(document.getElementById('durSecInput').value) || 0);
+    const fps = state.project.fps || 24;
+    const totalF = Math.max(2, Math.round((mins * 60 + secs) * fps));
+    setSceneDurationFrames(totalF, document.getElementById('durExtendLayers').checked);
+    closeModal('durationModal');
+  };
+
   document.getElementById('btnInsertKeyframe').onclick = () => {
     const layer = getActiveLayer();
     if (!layer || layer.locked) return;
@@ -5671,16 +5814,40 @@
     return new Blob([new Uint8Array(bytes)], { type: 'image/gif' });
   }
 
+  let exportAbortFlag = false;
+  function getExportScenesList() {
+    ensureProjectScenes(state.project);
+    const scopeEl = document.getElementById('exportScope');
+    const scope = scopeEl ? scopeEl.value : 'all';
+    return scope === 'current' ? [getCurrentScene()] : state.project.scenes;
+  }
+  function updateExportInfoField() {
+    const scenes = getExportScenesList();
+    const fps = state.project.fps || 24;
+    const totF = scenes.reduce((acc, sc) => acc + (sc.totalFrames || 24), 0);
+    document.getElementById('exportFrameInfo').value = `${scenes.length} scene(s) • ${totF} frames (${formatTimeSec(totF / Math.max(1, fps))}) @ ${fps} FPS`;
+  }
+  document.getElementById('exportScope').onchange = updateExportInfoField;
+  document.getElementById('btnCancelExport').onclick = () => { exportAbortFlag = true; };
+
   document.getElementById('btnExport').onclick = () => {
-    document.getElementById('exportFrameInfo').value = `${state.project.totalFrames} frames @ ${state.project.fps} FPS`;
+    exportAbortFlag = false;
+    document.getElementById('btnCancelExport').style.display = 'none';
+    updateExportInfoField();
     setExpProg(-1, ''); openModal('exportModal');
   };
   document.getElementById('btnExportGif').onclick = async () => {
-    const sc = Number(document.getElementById('exportScale').value) || 0.5;
+    const total = getTotalFrames();
+    if (total > 300) {
+      setExpProg(-1, `GIF works best under 300 frames (${total}f is too large for GIF RAM) — use Video (.webm/.mp4)!`);
+      showToast('Use Video export for long animations!');
+      return;
+    }
+    const sc = Number(document.getElementById('exportScale').value) || 0.75;
     const ew = Math.max(64, Math.round(state.project.width * sc)), eh = Math.max(64, Math.round(state.project.height * sc));
     const c = document.createElement('canvas'); c.width = ew; c.height = eh;
     const cx = c.getContext('2d', { willReadFrequently: true });
-    const frames = [], total = state.project.totalFrames;
+    const frames = [];
     for (let f = 1; f <= total; f++) {
       renderExportFrame(cx, f, ew, eh);
       frames.push(cx.getImageData(0, 0, ew, eh).data);
@@ -5695,18 +5862,88 @@
   };
   document.getElementById('btnExportVideo').onclick = async () => {
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { setExpProg(-1, 'Video export unsupported in this browser — use GIF!'); return; }
-    const sc = Number(document.getElementById('exportScale').value) || 0.5;
+    exportAbortFlag = false;
+    const cancelBtn = document.getElementById('btnCancelExport');
+    cancelBtn.style.display = 'inline-flex';
+    const sc = Number(document.getElementById('exportScale').value) || 1;
+    const bps = Number(document.getElementById('exportBitrate').value) || 8000000;
     const ew = Math.max(64, Math.round(state.project.width * sc)), eh = Math.max(64, Math.round(state.project.height * sc));
     const c = document.createElement('canvas'); c.width = ew; c.height = eh; const cx = c.getContext('2d');
-    const mime = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
-    const rec = new MediaRecorder(c.captureStream(state.project.fps || 24), { mimeType: mime });
+    const fps = state.project.fps || 24;
+    const scenes = getExportScenesList();
+    const totalAllFrames = scenes.reduce((acc, s) => acc + (s.totalFrames || 24), 0);
+
+    // Combine Canvas Video + Audio Layers!
+    const canvasStream = c.captureStream(fps);
+    const tracks = [...canvasStream.getVideoTracks()];
+    const expAudioSources = [];
+    const hasAudio = scenes.some(s => (s.layers || []).some(l => l.type === 'audio' && l.visible && l.audioId && audioBufferCache.has(l.audioId)));
+    if (hasAudio && ensureAudioCtx()) {
+      const ctx = ensureAudioCtx();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const dest = ctx.createMediaStreamDestination();
+      let sceneStartSec = 0;
+      scenes.forEach(scene => {
+        const durSec = (scene.totalFrames || 24) / fps;
+        (scene.layers || []).forEach(l => {
+          if (l.type === 'audio' && l.visible && l.audioId && audioBufferCache.has(l.audioId)) {
+            const src = ctx.createBufferSource();
+            src.buffer = audioBufferCache.get(l.audioId);
+            src.connect(dest);
+            src.start(ctx.currentTime + sceneStartSec, 0, Math.min(durSec, src.buffer.duration));
+            expAudioSources.push(src);
+          }
+        });
+        sceneStartSec += durSec;
+      });
+      tracks.push(...dest.stream.getAudioTracks());
+    }
+
+    const combinedStream = new MediaStream(tracks);
+    const mime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+    let rec;
+    try { rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: bps }); }
+    catch { rec = new MediaRecorder(combinedStream, { mimeType: mime }); }
     const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.start();
-    const total = state.project.totalFrames, ms = Math.round(1000 / (state.project.fps || 24));
-    for (let f = 1; f <= total; f++) { renderExportFrame(cx, f, ew, eh); setExpProg((f/total)*95, `Recording ${f}/${total}...`); await new Promise(r => setTimeout(r, ms)); }
+    rec.start(1000);
+
+    const savedSceneIdx = state.activeSceneIdx;
+    const ms = 1000 / fps;
+    let doneCount = 0;
+    const t0 = performance.now();
+    try {
+      for (let sIdx = 0; sIdx < scenes.length && !exportAbortFlag; sIdx++) {
+        const targetScene = scenes[sIdx];
+        state.activeSceneIdx = state.project.scenes.indexOf(targetScene);
+        if (state.activeSceneIdx < 0) state.activeSceneIdx = savedSceneIdx;
+        ensureProjectScenes(state.project);
+        const sFrames = targetScene.totalFrames || 24;
+        for (let f = 1; f <= sFrames && !exportAbortFlag; f++) {
+          renderExportFrame(cx, f, ew, eh);
+          doneCount++;
+          setExpProg((doneCount / Math.max(1, totalAllFrames)) * 96, `Exporting ${targetScene.name} (${doneCount}/${totalAllFrames}f • ${ew}×${eh})`);
+          const nextDeadline = t0 + doneCount * ms;
+          const wait = Math.max(0, nextDeadline - performance.now());
+          await new Promise(r => setTimeout(r, wait));
+        }
+      }
+    } finally {
+      state.activeSceneIdx = savedSceneIdx;
+      ensureProjectScenes(state.project);
+      expAudioSources.forEach(s => { try { s.stop(); } catch {} });
+    }
+
     await new Promise(r => { rec.onstop = r; rec.stop(); });
+    cancelBtn.style.display = 'none';
+    if (exportAbortFlag) {
+      setExpProg(-1, 'Export cancelled');
+      showToast('Export stopped');
+      return;
+    }
     const fn = state.project.name.replace(/[^a-z0-9_-]/gi, '_') + (mime.includes('mp4') ? '.mp4' : '.webm');
-    downloadBlob(new Blob(chunks, { type: mime }), fn); setExpProg(100, `Done! Downloaded ${fn}`);
+    downloadBlob(new Blob(chunks, { type: mime }), fn);
+    setExpProg(100, `Done! Downloaded ${fn} (${ew}×${eh})`);
+    showToast('Full Video Exported!');
   };
   document.getElementById('btnExportPng').onclick = () => {
     const c = document.createElement('canvas'); c.width = state.project.width; c.height = state.project.height;
@@ -5714,9 +5951,14 @@
     c.toBlob(b => { downloadBlob(b, `${state.project.name}_F${state.currentFrame}.png`); setExpProg(100, 'Exported PNG'); });
   };
   document.getElementById('btnExportSprite').onclick = () => {
+    const total = getTotalFrames();
+    if (total > 240) {
+      setExpProg(-1, `Sprite Sheet supports up to 240 frames (${total}f is too large) — use Video export!`);
+      return;
+    }
     const sc = Number(document.getElementById('exportScale').value) || 0.5;
     const fw = Math.max(48, Math.round(state.project.width * sc)), fh = Math.max(48, Math.round(state.project.height * sc));
-    const total = state.project.totalFrames, cols = Math.ceil(Math.sqrt(total)), rows = Math.ceil(total / cols);
+    const cols = Math.ceil(Math.sqrt(total)), rows = Math.ceil(total / cols);
     const sh = document.createElement('canvas'); sh.width = cols * fw; sh.height = rows * fh; const scx = sh.getContext('2d');
     const fc = document.createElement('canvas'); fc.width = fw; fc.height = fh; const fcx = fc.getContext('2d');
     for (let f = 1; f <= total; f++) { renderExportFrame(fcx, f, fw, fh); scx.drawImage(fc, ((f-1)%cols)*fw, Math.floor((f-1)/cols)*fh); }
@@ -6159,7 +6401,7 @@
       const w = clamp(Number(e.target.value) || 22, 14, 34);
       state.tlCellW = w;
       document.getElementById('framesPane').style.setProperty('--cell-w', `${w}px`);
-      updateFrameIndicators();
+      renderTimeline(true);
     };
   }
   document.getElementById('btnAllEye').onclick = () => {

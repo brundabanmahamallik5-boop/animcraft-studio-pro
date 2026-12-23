@@ -147,6 +147,7 @@ onAuthStateChanged(auth, (user) => {
             thumbnail: data.thumbnail || '',
             layers: parsed.layers || [],
             symbols: parsed.symbols || [],
+            scenes: Array.isArray(parsed.scenes) ? parsed.scenes : undefined,
             updatedAt: Date.now(),
             isCloud: true
           });
@@ -205,7 +206,7 @@ async function saveProjectToCloud(proj: any): Promise<void> {
   }
   const uid = auth.currentUser!.uid;
   const cleanId = String(proj.id || 'proj_1').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-  const sceneJson = JSON.stringify({ layers: proj.layers || [], symbols: proj.symbols || [] });
+  const sceneJson = JSON.stringify({ layers: proj.layers || [], symbols: proj.symbols || [], scenes: proj.scenes || [] });
   if (sceneJson.length > 840000) {
     throw new Error('Animation project is too large for a single cloud save. Try removing unused bitmap fills.');
   }
