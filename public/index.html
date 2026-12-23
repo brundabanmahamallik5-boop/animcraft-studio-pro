@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <title>AnimCraft Studio Pro — Animate CC Mobile</title>
-  <script src="/firebase-bridge.js" defer></script>
+  <script type="module" src="/firebase-bridge.js"></script>
   <style>
     :root {
       --bg-app: #101216;
@@ -539,10 +539,13 @@
     <button class="menu-item-btn" id="menuToggleEditMult"><span>Edit Multiple Frames</span><span id="lblEditMultState">OFF</span></button>
     <div class="menu-sec-lbl">Modify</div>
     <button class="menu-item-btn" id="menuDistributeLayers"><span>Distribute to Layers</span><span>🗂</span></button>
+    <button class="menu-item-btn" id="menuCreateMaskAbove"><span>Create Mask Above Layer</span><span>🎭</span></button>
+    <button class="menu-item-btn" id="menuSetTraceRef"><span>Trace Reference (Dim 35% + Lock)</span><span>🖼</span></button>
     <button class="menu-item-btn" id="menuFlipH"><span>Transform › Flip Horizontal</span><span>↔</span></button>
     <button class="menu-item-btn" id="menuFlipV"><span>Transform › Flip Vertical</span><span>↕</span></button>
     <button class="menu-item-btn" id="menuSelectAll"><span>Edit › Select All</span><span>Ctrl+A</span></button>
     <div class="menu-sec-lbl">Auto Tools (Cartoon Pro)</div>
+    <button class="menu-item-btn" id="menuOpenProPanel"><span>⚡ Pro Master Panel (Blink / Gap / VFX)</span><span>⚡</span></button>
     <button class="menu-item-btn" id="menuQuickCharRig"><span>Create Character Rig Layers</span><span>🧍</span></button>
     <button class="menu-item-btn" id="menuAutoLipSync"><span>Auto Lip-Sync (Audio → Symbol)</span><span>👄</span></button>
     <button class="menu-item-btn" id="menuAutoBlink"><span>Auto Eye-Blink Loop</span><span>👁</span></button>
@@ -592,6 +595,7 @@
         </div>
         <div class="breadcrumb-bar" id="breadcrumbBar">
           <span id="breadcrumbText">Scene 1</span>
+          <button id="btnToggleEditCtx" style="background:rgba(255,255,255,0.22); color:#fff; padding:2px 6px; border-radius:4px; font-size:10px;" title="Toggle dimmed parent scene context">Ctx: ON</button>
           <button id="btnExitSymbol" style="background:rgba(255,255,255,0.22); color:#fff; padding:2px 6px; border-radius:4px; font-size:10px;">← Back</button>
         </div>
       </div>
@@ -631,6 +635,7 @@
         <button class="insp-tab" data-tab="library">Library</button>
         <button class="insp-tab" data-tab="align">Align</button>
         <button class="insp-tab" data-tab="doc">Stage</button>
+        <button class="insp-tab" data-tab="pro" title="Pro Master Panel">⚡ Pro</button>
         <button class="icon-btn" id="btnCloseInspector" style="width:26px;height:32px;" title="Close">✕</button>
       </div>
       <div class="inspector-body" id="inspectorBody"></div>
@@ -731,6 +736,14 @@
           <label>Gradient End Color</label>
           <input type="color" id="nativeColor2" class="input" style="padding:2px;" value="#ec4899" />
         </div>
+      </div>
+      <div class="field" id="gradAngleWrap" style="display:none;">
+        <label>Gradient Angle: <b id="gradAngleLbl">45°</b></label>
+        <input type="range" id="gradAngleRange" min="0" max="360" step="5" value="45" />
+      </div>
+      <div class="field" id="gradPresetsWrap" style="display:none;">
+        <label>2D Character Gradient Presets</label>
+        <div class="preset-row" id="gradPresetsRow"></div>
       </div>
       <div class="field">
         <label>Hex Code</label>
@@ -1170,6 +1183,17 @@
     if (ease === 'easeIn') return t * t;
     if (ease === 'easeOut') return 1 - (1 - t) * (1 - t);
     if (ease === 'easeInOut') return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    if (ease === 'overshoot') {
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+    if (ease === 'bounce') {
+      const n1 = 7.5625, d1 = 2.75;
+      if (t < 1 / d1) return n1 * t * t;
+      if (t < 2 / d1) { const k = t - 1.5 / d1; return n1 * k * k + 0.75; }
+      if (t < 2.5 / d1) { const k = t - 2.25 / d1; return n1 * k * k + 0.9375; }
+      const k = t - 2.625 / d1; return n1 * k * k + 0.984375;
+    }
     return t;
   }
 
@@ -1595,6 +1619,7 @@
     twoColTools: false,
     alignToStage: false,
     editMultipleFrames: false,
+    editInPlaceCtx: true,
     selectedLibSymbolId: null,
     cursorStagePos: { x: 0, y: 0 },
     clipOutsideStage: false,
@@ -2544,6 +2569,7 @@
     return m;
   }
 
+  let hiddenParentEditId = null;
   function renderLayerWithTransform(targetCanvas, baseMat, layer, frame, allLayers) {
     const items = getItemsAtFrame(layer, frame, allLayers);
     const cw = targetCanvas.width, ch = targetCanvas.height;
@@ -2570,6 +2596,7 @@
     };
 
     for (const item of items) {
+      if (hiddenParentEditId && item.id === hiddenParentEditId) continue;
       if (item.type === 'eraser') {
         const mode = item.eraseMode || 'normal';
         if (mode === 'normal' || mode === 'fills') drawToBuf(fillBufCtx, item, 'all');
@@ -2674,7 +2701,7 @@
       const layer = layers[i];
       if (!layer.visible) continue;
       if (layer.type === 'camera' || layer.type === 'audio' || layer.type === 'folder') continue;
-      if (layer.type === 'guide' && isExport) continue;
+      if ((layer.type === 'guide' || layer.isTraceRef) && isExport) continue;
 
       // If this layer is a Mask Layer, check if the layer immediately below (i + 1) is masked by it!
       if (layer.type === 'mask') {
@@ -2714,7 +2741,7 @@
       if (renderLayerWithTransform(layerBuf, baseMat, layer, frame, layers)) {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const baseA = layer.type === 'guide' ? 0.55 : clamp(layer.opacity ?? 1, 0, 1);
+        const baseA = layer.type === 'guide' ? 0.55 : layer.isTraceRef ? 0.35 : clamp(layer.opacity ?? 1, 0, 1);
         ctx.globalAlpha = baseA;
         if (layer.blendMode && layer.blendMode !== 'source-over') ctx.globalCompositeOperation = layer.blendMode;
         const lFilt = buildFilterCss(layer);
@@ -2722,6 +2749,31 @@
         ctx.drawImage(layerBuf, 0, 0);
         ctx.restore();
       }
+    }
+  }
+
+  function renderParentEditContext(ctx, baseMat, cw, ch) {
+    const top = state.editStack[state.editStack.length - 1];
+    if (!top || !top.parentLayers || !top.cumWorldMat) return;
+    let pMat = baseMat;
+    try { pMat = baseMat.multiply(top.cumWorldMat.inverse()); } catch (_) { return; }
+    hiddenParentEditId = top.editInstanceId || null;
+    try {
+      const pLayers = top.parentLayers;
+      for (let i = pLayers.length - 1; i >= 0; i--) {
+        const pl = pLayers[i];
+        if (!pl.visible || ['camera', 'audio', 'folder', 'mask'].includes(pl.type)) continue;
+        ensureBufSize(layerBuf, cw, ch);
+        if (renderLayerWithTransform(layerBuf, pMat, pl, top.savedFrame || 1, pLayers)) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 0.28 * clamp(pl.opacity ?? 1, 0, 1);
+          ctx.drawImage(layerBuf, 0, 0);
+          ctx.restore();
+        }
+      }
+    } finally {
+      hiddenParentEditId = null;
     }
   }
 
@@ -2845,7 +2897,7 @@
     sCtx.shadowBlur = 0;
     sCtx.restore();
 
-    // 2. Render Layers (either Clipped to Stage OR visible across full Pasteboard!)
+    // 2. Render Dimmed Parent Context (Edit Symbol in Place) + Active Layers
     sCtx.save();
     if (state.clipOutsideStage) {
       sCtx.setTransform(baseMat);
@@ -2853,7 +2905,22 @@
       sCtx.rect(0, 0, W, H);
       sCtx.clip();
     }
+    if (state.editStack.length > 0 && state.editInPlaceCtx) {
+      renderParentEditContext(sCtx, baseMat, cw, ch);
+    }
     renderSceneWithTransform(sCtx, baseMat, state.currentFrame, cw, ch, true, false);
+    if (state.editStack.length > 0 && !state.playing) {
+      sCtx.save();
+      sCtx.setTransform(baseMat);
+      sCtx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      sCtx.lineWidth = 1.5 / state.view.zoom;
+      const cr = 10 / state.view.zoom;
+      sCtx.beginPath();
+      sCtx.moveTo(-cr, 0); sCtx.lineTo(cr, 0);
+      sCtx.moveTo(0, -cr); sCtx.lineTo(0, cr);
+      sCtx.stroke();
+      sCtx.restore();
+    }
     sCtx.restore();
 
     // 3. Stage Border, Grid & Cyan Guides
@@ -3009,21 +3076,41 @@
       }
     }
 
-    // 4. IK Bones Overlay (when Bone or Bind tool active, or items have parentId)
-    if (!state.playing && (state.tool === 'bone' || state.tool === 'bind')) {
+    if (liveSnapPt) {
+      const sp = stageToCss(liveSnapPt.x, liveSnapPt.y);
+      oCtx.save(); oCtx.scale(dpr, dpr);
+      oCtx.strokeStyle = '#22d3ee'; oCtx.lineWidth = 2;
+      oCtx.beginPath(); oCtx.arc(sp.x, sp.y, 7, 0, Math.PI * 2); oCtx.stroke();
+      oCtx.fillStyle = 'rgba(34, 211, 238, 0.35)'; oCtx.fill();
+      oCtx.restore();
+    }
+
+    // 4. IK Bones Overlay (Tapered Animate CC triangles in Bone/Bind/Transform when items have parentId)
+    if (!state.playing && (state.tool === 'bone' || state.tool === 'bind' || state.tool === 'transform')) {
       const ctx = getSelectedItemsContext();
+      const showAll = state.tool === 'bone' || state.tool === 'bind';
       oCtx.save(); oCtx.scale(dpr, dpr);
       for (const it of ctx.items) {
         if (!it.parentId) continue;
+        if (!showAll && !state.selectedItemIds.includes(it.id) && !state.selectedItemIds.includes(it.parentId)) continue;
         const par = ctx.items.find(p => p.id === it.parentId);
         if (!par) continue;
         const m1 = getItemWorldMatrix(par, ctx.items).transformPoint(new DOMPoint(par.pivotX || 0, par.pivotY || 0));
         const m2 = getItemWorldMatrix(it, ctx.items).transformPoint(new DOMPoint(it.pivotX || 0, it.pivotY || 0));
         const c1 = stageToCss(m1.x, m1.y), c2 = stageToCss(m2.x, m2.y);
-        oCtx.strokeStyle = '#f59e0b'; oCtx.lineWidth = 3;
-        oCtx.beginPath(); oCtx.moveTo(c1.x, c1.y); oCtx.lineTo(c2.x, c2.y); oCtx.stroke();
+        const dx = c2.x - c1.x, dy = c2.y - c1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * (showAll ? 6.5 : 4.5), ny = (dx / len) * (showAll ? 6.5 : 4.5);
+        oCtx.fillStyle = showAll ? 'rgba(245, 158, 11, 0.34)' : 'rgba(245, 158, 11, 0.16)';
+        oCtx.strokeStyle = '#f59e0b'; oCtx.lineWidth = showAll ? 2 : 1.5;
+        oCtx.beginPath();
+        oCtx.moveTo(c1.x + nx, c1.y + ny);
+        oCtx.lineTo(c2.x, c2.y);
+        oCtx.lineTo(c1.x - nx, c1.y - ny);
+        oCtx.closePath();
+        oCtx.fill(); oCtx.stroke();
         oCtx.fillStyle = '#fff'; oCtx.strokeStyle = '#f59e0b'; oCtx.lineWidth = 2;
-        [c1, c2].forEach(c => { oCtx.beginPath(); oCtx.arc(c.x, c.y, 5, 0, Math.PI * 2); oCtx.fill(); oCtx.stroke(); });
+        [c1, c2].forEach(c => { oCtx.beginPath(); oCtx.arc(c.x, c.y, showAll ? 4.5 : 3.5, 0, Math.PI * 2); oCtx.fill(); oCtx.stroke(); });
       }
       oCtx.restore();
     }
@@ -3323,6 +3410,30 @@
       cropCx.drawImage(outC, minX, minY, bw, bh, 0, 0, bw, bh);
     }
 
+    const usedFillType = state.fillType === 'none' ? 'solid' : state.fillType;
+    const c1 = state.fillColor !== 'none' ? state.fillColor : '#3b82f6';
+    const c2 = state.fillColor2 || '#ec4899';
+    if (usedFillType === 'linear' || usedFillType === 'radial') {
+      cropCx.save();
+      cropCx.globalCompositeOperation = 'source-in';
+      cropCx.globalAlpha = clamp(state.alpha ?? 1, 0, 1);
+      const cx = bw / 2, cy = bh / 2;
+      if (usedFillType === 'linear') {
+        const ang = ((state.gradAngle || 0) * Math.PI) / 180;
+        const r = Math.max(bw, bh) / 2;
+        const grd = cropCx.createLinearGradient(cx - Math.cos(ang) * r, cy - Math.sin(ang) * r, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+        grd.addColorStop(0, c1); grd.addColorStop(1, c2);
+        cropCx.fillStyle = grd;
+      } else {
+        const r = Math.max(bw, bh) * 0.6;
+        const grd = cropCx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        grd.addColorStop(0, c1); grd.addColorStop(1, c2);
+        cropCx.fillStyle = grd;
+      }
+      cropCx.fillRect(0, 0, bw, bh);
+      cropCx.restore();
+    }
+
     const dataUrl = crop.toDataURL('image/png');
     getCachedImage(dataUrl, () => renderStage());
     const info = getActiveSpanInfo(true);
@@ -3332,7 +3443,8 @@
       x: minX + bw / 2, y: minY + bh / 2, w: bw, h: bh,
       scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
       opacity: 1, pivotX: 0, pivotY: 0, parentId: null,
-      fillType: 'solid', fill: state.fillColor, stroke: 'none', strokeWidth: 0, dataUrl
+      fillType: usedFillType, fill: c1, fill2: c2, gradAngle: state.gradAngle || 0,
+      stroke: 'none', strokeWidth: 0, dataUrl
     });
     pushHistory(); renderStage();
     return true;
@@ -3386,6 +3498,29 @@
       }
     }
     return Math.round(v / 5) * 5;
+  }
+
+  let liveSnapPt = null;
+  function snapEndpointToLayerItems(layer, frame, sx, sy, excludeId = null) {
+    if (!state.snapObjects || !layer) return { x: snapCoord(sx, 'x'), y: snapCoord(sy, 'y'), snapped: false };
+    const thresh = 14 / Math.max(0.2, state.view.zoom);
+    const items = getItemsAtFrame(layer, frame, getActiveLayers());
+    let best = null, bestD = thresh;
+    for (const it of items) {
+      if (it.id === excludeId) continue;
+      if (it.type !== 'line' && it.type !== 'path') continue;
+      const mat = getItemWorldMatrix(it, items);
+      const pts = it.type === 'line'
+        ? [{ x: it.x1, y: it.y1 }, { x: it.x2, y: it.y2 }]
+        : (it.points && it.points.length ? [it.points[0], it.points[it.points.length - 1]] : []);
+      for (const lp of pts) {
+        const wp = mat.transformPoint(new DOMPoint(lp.x, lp.y));
+        const d = Math.hypot(wp.x - sx, wp.y - sy);
+        if (d < bestD) { bestD = d; best = { x: wp.x, y: wp.y }; }
+      }
+    }
+    if (best) return { x: best.x, y: best.y, snapped: true };
+    return { x: snapCoord(sx, 'x'), y: snapCoord(sy, 'y'), snapped: false };
   }
 
   let lastTapTime = 0;
@@ -3478,8 +3613,26 @@
       return;
     }
 
-    // Eyedropper
+    // Eyedropper (Pro: picks full Gradient/Fill/Stroke style from objects, or canvas pixel color)
     if (state.tool === 'eyedropper') {
+      const found = findTopItemAcrossLayers(stPt.x, stPt.y);
+      if (found && found.hit && found.hit.type !== 'bitmap') {
+        const h = found.hit;
+        if (h.fill && h.fill !== 'none') {
+          state.fillType = h.fillType || 'solid';
+          state.fillColor = h.fill;
+          if (h.fill2) state.fillColor2 = h.fill2;
+          if (h.gradAngle !== undefined) state.gradAngle = h.gradAngle;
+        }
+        if (h.stroke && h.stroke !== 'none') {
+          state.strokeColor = h.stroke;
+          if (h.strokeWidth) state.strokeWidth = h.strokeWidth;
+          if (h.dash) state.strokeStyle = h.dash;
+        }
+        updateToolbarColorSwatches(); updateOptionsStrip();
+        showToast(`Picked style (${state.fillType !== 'solid' ? state.fillType + ' gradient' : state.fillColor})`);
+        return;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const pix = sCtx.getImageData(Math.floor(cssX * dpr), Math.floor(cssY * dpr), 1, 1).data;
       const hex = '#' + [pix[0], pix[1], pix[2]].map(v => v.toString(16).padStart(2, '0')).join('');
@@ -3743,30 +3896,34 @@
       const sel = getPrimarySelected();
       if (sel.item && sel.item.type === 'path' && sel.item.brushKind === 'pen' && !sel.item.closed && pointerOp === null) {
         // Continue open pen path!
-        const local = getItemWorldMatrix(sel.item, sel.items).inverse().transformPoint(new DOMPoint(stPt.x, stPt.y));
+        const sn = snapEndpointToLayerItems(layer, state.currentFrame, stPt.x, stPt.y, sel.item.id);
+        const local = getItemWorldMatrix(sel.item, sel.items).inverse().transformPoint(new DOMPoint(sn.x, sn.y));
         const first = sel.item.points[0];
         if (sel.item.points.length >= 3 && Math.hypot(local.x - first.x, local.y - first.y) <= 16 / state.view.zoom) {
           sel.item.closed = true;
           sel.item.fillType = state.fillType;
           sel.item.fill = state.fillColor;
+          sel.item.fill2 = state.fillColor2;
+          sel.item.gradAngle = state.gradAngle;
           pushHistory(); renderStage(); showToast('Closed pen shape');
           return;
         }
         const newPt = { x: local.x, y: local.y };
         sel.item.points.push(newPt);
         state.activeAnchorIdx = sel.item.points.length - 1;
-        pointerOp = { mode: 'penhandle', item: sel.item, pt: newPt, startStage: stPt };
+        pointerOp = { mode: 'penhandle', item: sel.item, pt: newPt, startStage: { x: sn.x, y: sn.y } };
         renderStage();
         return;
       }
       // Start new pen path
       const info = getActiveSpanInfo(true);
       if (info) {
+        const sn0 = snapEndpointToLayerItems(layer, state.currentFrame, stPt.x, stPt.y);
         const item = {
           id: uid('pen'), role: 'both', type: 'path', brushKind: 'pen',
-          x: stPt.x, y: stPt.y, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
+          x: sn0.x, y: sn0.y, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
           opacity: state.alpha, pivotX: 0, pivotY: 0, parentId: null,
-          fillType: 'none', fill: 'none', fill2: state.fillColor2,
+          fillType: 'none', fill: 'none', fill2: state.fillColor2, gradAngle: state.gradAngle,
           stroke: state.strokeColor !== 'none' ? state.strokeColor : '#0f172a',
           strokeWidth: state.strokeWidth, dash: state.strokeStyle,
           closed: false, smooth: false, points: [{ x: 0, y: 0 }]
@@ -3774,7 +3931,7 @@
         info.span.items.push(item);
         state.selectedItemIds = [item.id];
         state.activeAnchorIdx = 0;
-        pointerOp = { mode: 'penhandle', item, pt: item.points[0], startStage: stPt };
+        pointerOp = { mode: 'penhandle', item, pt: item.points[0], startStage: { x: sn0.x, y: sn0.y } };
         pushHistory(); renderStage();
       }
       return;
@@ -3840,13 +3997,13 @@
     if (state.tool === 'bucket') {
       if (state.fillType === 'none' || state.fillColor === 'none') { showToast('Choose a fill color first'); return; }
       const hit = findTopItemAt(layer, state.currentFrame, stPt.x, stPt.y);
-      if (hit && ['rect','rectprim','oval','ovalprim','poly','text'].includes(hit.type)) {
+      if (hit && (['rect','rectprim','oval','ovalprim','poly','text'].includes(hit.type) || (hit.type === 'path' && hit.closed))) {
         getActiveSpanInfo(true);
         const live = getActiveSpanInfo(false).span.items.find(i => i.id === hit.id);
         if (live) {
           live.fillType = state.fillType; live.fill = state.fillColor; live.fill2 = state.fillColor2; live.gradAngle = state.gradAngle;
           if (live.role === 'line') live.role = 'both';
-          pushHistory(); renderStage(); showToast('Filled shape');
+          pushHistory(); renderStage(); showToast(`Filled ${state.fillType === 'solid' ? 'shape' : state.fillType + ' gradient'}`);
           return;
         }
       }
@@ -3931,12 +4088,14 @@
     if (['line', 'rect', 'rectprim', 'oval', 'ovalprim', 'polystar'].includes(state.tool)) {
       const tMap = { polystar: 'poly' };
       const st = tMap[state.tool] || state.tool;
+      const startPt = st === 'line' ? snapEndpointToLayerItems(layer, state.currentFrame, stPt.x, stPt.y) : { x: snapCoord(stPt.x, 'x'), y: snapCoord(stPt.y, 'y'), snapped: false };
+      if (startPt.snapped) liveSnapPt = { x: startPt.x, y: startPt.y };
       livePreviewItem = {
         id: uid('sh'),
         role: st === 'line' ? 'line' : 'both',
         type: st,
         primitive: st === 'rectprim' || st === 'ovalprim',
-        x: snapCoord(stPt.x), y: snapCoord(stPt.y),
+        x: startPt.x, y: startPt.y,
         scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
         opacity: state.alpha, pivotX: 0, pivotY: 0, parentId: null,
         fillType: st === 'line' ? 'none' : state.fillType,
@@ -3948,7 +4107,7 @@
         ry: 4, startAngle: state.ovalStartAngle, endAngle: state.ovalEndAngle, innerRatio: st === 'ovalprim' ? state.ovalInnerRatio : 0.45,
         r: 4, sides: state.polySides, isStar: state.polyIsStar
       };
-      pointerOp = { mode: 'shape', startStage: stPt };
+      pointerOp = { mode: 'shape', startStage: { x: startPt.x, y: startPt.y } };
       renderOverlay();
     }
   });
@@ -4167,16 +4326,21 @@
     if (pointerOp.mode === 'shape' && livePreviewItem) {
       const x0 = pointerOp.startStage.x, y0 = pointerOp.startStage.y;
       if (livePreviewItem.type === 'line') {
-        livePreviewItem.x = (x0 + stPt.x) / 2; livePreviewItem.y = (y0 + stPt.y) / 2;
+        const sn = snapEndpointToLayerItems(getActiveLayer(), state.currentFrame, stPt.x, stPt.y, livePreviewItem.id);
+        liveSnapPt = sn.snapped ? { x: sn.x, y: sn.y } : null;
+        livePreviewItem.x = (x0 + sn.x) / 2; livePreviewItem.y = (y0 + sn.y) / 2;
         livePreviewItem.x1 = x0 - livePreviewItem.x; livePreviewItem.y1 = y0 - livePreviewItem.y;
-        livePreviewItem.x2 = stPt.x - livePreviewItem.x; livePreviewItem.y2 = stPt.y - livePreviewItem.y;
+        livePreviewItem.x2 = sn.x - livePreviewItem.x; livePreviewItem.y2 = sn.y - livePreviewItem.y;
       } else if (livePreviewItem.type === 'rect' || livePreviewItem.type === 'rectprim') {
+        liveSnapPt = null;
         livePreviewItem.x = (x0 + stPt.x) / 2; livePreviewItem.y = (y0 + stPt.y) / 2;
         livePreviewItem.w = Math.max(4, Math.abs(stPt.x - x0)); livePreviewItem.h = Math.max(4, Math.abs(stPt.y - y0));
       } else if (livePreviewItem.type === 'oval' || livePreviewItem.type === 'ovalprim') {
+        liveSnapPt = null;
         livePreviewItem.x = (x0 + stPt.x) / 2; livePreviewItem.y = (y0 + stPt.y) / 2;
         livePreviewItem.rx = Math.max(2, Math.abs(stPt.x - x0) / 2); livePreviewItem.ry = Math.max(2, Math.abs(stPt.y - y0) / 2);
       } else if (livePreviewItem.type === 'poly') {
+        liveSnapPt = null;
         livePreviewItem.x = x0; livePreviewItem.y = y0;
         livePreviewItem.r = Math.max(4, Math.hypot(stPt.x - x0, stPt.y - y0));
       }
@@ -4188,6 +4352,7 @@
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) pinchState = null;
     stageWrap.classList.remove('dragging-op');
+    liveSnapPt = null;
     if (!pointerOp) return;
     const op = pointerOp;
     pointerOp = null;
@@ -4307,7 +4472,23 @@
   function enterSymbolEdit(symInstance) {
     const sym = state.project.symbols.find(s => s.id === symInstance.symbolId);
     if (!sym) return;
-    state.editStack.push({ symbolId: sym.id, name: sym.name, savedFrame: state.currentFrame, savedLayerIdx: state.activeLayerIdx });
+    const parentLayers = getActiveLayers();
+    let cumWorldMat = new DOMMatrix();
+    if (symInstance && symInstance.x !== undefined) {
+      const ctxItems = getSelectedItemsContext().items;
+      const instMat = getItemWorldMatrix(symInstance, ctxItems);
+      const prevCum = state.editStack.length && state.editStack[state.editStack.length - 1].cumWorldMat
+        ? state.editStack[state.editStack.length - 1].cumWorldMat
+        : new DOMMatrix();
+      cumWorldMat = prevCum.multiply(instMat);
+    } else {
+      cumWorldMat.translateSelf(state.project.width / 2, state.project.height / 2);
+    }
+    state.editStack.push({
+      symbolId: sym.id, name: sym.name, savedFrame: state.currentFrame, savedLayerIdx: state.activeLayerIdx,
+      editInstanceId: symInstance && symInstance.id ? symInstance.id : null,
+      parentLayers, cumWorldMat
+    });
     state.currentFrame = 1;
     state.activeLayerIdx = 0;
     state.selectedItemIds = [];
@@ -4331,6 +4512,8 @@
     if (sw) sw.textContent = `${scName} ▾`;
     const bar = document.getElementById('breadcrumbBar');
     const txt = document.getElementById('breadcrumbText');
+    const ctxBtn = document.getElementById('btnToggleEditCtx');
+    if (ctxBtn) ctxBtn.textContent = state.editInPlaceCtx ? 'Ctx: ON' : 'Ctx: OFF';
     if (state.editStack.length === 0) {
       bar.classList.remove('visible');
     } else {
@@ -4339,6 +4522,10 @@
     }
   }
 
+  document.getElementById('btnToggleEditCtx').onclick = () => {
+    state.editInPlaceCtx = !state.editInPlaceCtx;
+    updateBreadcrumb(); renderStage();
+  };
   document.getElementById('btnExitSymbol').onclick = exitSymbolEdit;
 
   document.getElementById('btnMakeSymbol').onclick = () => {
@@ -4793,11 +4980,38 @@
               <div class="field" style="flex:1;"><label>First Frame</label><input id="ipFirstFrame" type="number" min="1" class="input" value="${it.firstFrame || 1}"></div>
               <button class="pill-btn" id="ipFramePickerBtn" style="height:34px;">Frame Picker...</button>
             </div>
+            ${symObj && (symObj.totalFrames || 1) > 1 ? `
+              <div class="field">
+                <label>Quick Pose / Mouth Strip (1–${symObj.totalFrames})</label>
+                <div class="preset-row" id="ipQuickPoseStrip">
+                  ${Array.from({ length: Math.min(symObj.totalFrames, 12) }, (_, k) => `<button class="preset-chip ${(it.firstFrame || 1) === k + 1 ? 'active' : ''}" data-fpose="${k + 1}" style="padding:3px 7px;min-width:26px;">F${k + 1}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
             <div class="preset-row">
               <button class="pill-btn" id="ipLipSyncBtn" style="flex:1;">👄 Lip-Sync</button>
               <button class="pill-btn" id="ipBlinkBtn" style="flex:1;">👁 Blink</button>
             </div>
           ` : ''}
+          ${(it.type === 'path' || it.type === 'line') ? `
+            <div class="field">
+              <label>Vector Line / Curve Tools</label>
+              <div class="preset-row">
+                <button class="pill-btn" id="ipSmoothPathBtn" style="flex:1;">✨ Smooth</button>
+                <button class="pill-btn" id="ipStraightPathBtn" style="flex:1;">📐 Straighten</button>
+              </div>
+            </div>
+          ` : ''}
+          <div class="field">
+            <label>Pivot / Joint Anchor Snap</label>
+            <div class="preset-row" id="ipPivotSnapRow">
+              <button class="preset-chip" data-piv="center">⌖ Ctr</button>
+              <button class="preset-chip" data-piv="top">⬆ Neck</button>
+              <button class="preset-chip" data-piv="bottom">⬇ Feet</button>
+              <button class="preset-chip" data-piv="left">⬅ L</button>
+              <button class="preset-chip" data-piv="right">➡ R</button>
+            </div>
+          </div>
           <div style="font-weight:700;font-size:11px;margin-top:2px;color:var(--text-muted);">Filters & Blend (FX)</div>
           <div class="field"><label>Blend Mode</label><select id="ipBlend" class="input">${blendOpts}</select></div>
           <div class="field-grid">
@@ -4834,7 +5048,38 @@
           body.querySelector('#ipFramePickerBtn').onclick = () => openFramePicker(getLiveIt());
           body.querySelector('#ipLipSyncBtn').onclick = () => runAutoLipSync(getLiveIt());
           body.querySelector('#ipBlinkBtn').onclick = () => runAutoEyeBlink(getLiveIt());
+          body.querySelectorAll('#ipQuickPoseStrip [data-fpose]').forEach(btn => {
+            btn.onclick = () => {
+              const live = getLiveIt();
+              live.playbackMode = 'single';
+              live.firstFrame = Number(btn.dataset.fpose) || 1;
+              pushHistory(); renderStage(); updateInspector();
+              showToast(`Pose set to Frame ${live.firstFrame}`);
+            };
+          });
         }
+        if (it.type === 'path' || it.type === 'line') {
+          body.querySelector('#ipSmoothPathBtn').onclick = () => {
+            smoothVectorItem(getLiveIt());
+            pushHistory(); renderStage(); updateInspector(); showToast('Smoothed vector curve');
+          };
+          body.querySelector('#ipStraightPathBtn').onclick = () => {
+            straightenVectorItem(getLiveIt());
+            pushHistory(); renderStage(); updateInspector(); showToast('Straightened vector geometry');
+          };
+        }
+        body.querySelectorAll('#ipPivotSnapRow [data-piv]').forEach(btn => {
+          btn.onclick = () => {
+            const live = getLiveIt();
+            const lb = getItemLocalBounds(live);
+            const cx = (lb.minX + lb.maxX) / 2, cy = (lb.minY + lb.maxY) / 2;
+            const kind = btn.dataset.piv;
+            const nx = kind === 'left' ? lb.minX : kind === 'right' ? lb.maxX : cx;
+            const ny = kind === 'top' ? lb.minY : kind === 'bottom' ? lb.maxY : cy;
+            applyPivotPreservingWorldPos(live, nx, ny);
+            pushHistory(); renderStage(); updateInspector(); showToast(`Pivot snapped to ${kind}`);
+          };
+        });
         body.querySelector('#ipApplyBtn').onclick = () => {
           const live = getLiveIt();
           live.x = Number(body.querySelector('#ipX').value) || 0;
@@ -4883,6 +5128,8 @@
               <option value="easeIn">Ease In</option>
               <option value="easeOut">Ease Out</option>
               <option value="easeInOut">Ease In-Out</option>
+              <option value="overshoot">Overshoot (Cartoon Pop)</option>
+              <option value="bounce">Bounce (Cartoon Settle)</option>
             </select>
           </div>
           ${info && info.span.tweenType === 'classic' ? `
@@ -4939,11 +5186,23 @@
       searchInp.value = state.libSearch || '';
 
       const topActions = document.createElement('div');
-      topActions.style.cssText = 'display:flex;gap:6px;';
+      topActions.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
       const impBtn = document.createElement('button');
-      impBtn.className = 'pill-btn primary'; impBtn.style.flex = '1'; impBtn.textContent = '+ Import Image';
+      impBtn.className = 'pill-btn primary'; impBtn.textContent = '+ Import Image';
       impBtn.onclick = () => document.getElementById('importImageInput').click();
-      topActions.appendChild(impBtn);
+      const genRow = document.createElement('div');
+      genRow.style.cssText = 'display:flex;gap:4px;';
+      const mkGenBtn = (lbl, fn) => {
+        const b = document.createElement('button');
+        b.className = 'pill-btn'; b.style.cssText = 'flex:1;padding:0 4px;font-size:10.5px;'; b.textContent = lbl;
+        b.onclick = fn; return b;
+      };
+      genRow.append(
+        mkGenBtn('+8f Mouth', generateLipSyncMouthSymbol),
+        mkGenBtn('+6f Eyes', generateEyesBlinkSymbol),
+        mkGenBtn('+5f Turn', generateTurntableSymbol)
+      );
+      topActions.append(impBtn, genRow);
       body.append(previewBox, searchInp, topActions);
 
       const listWrap = document.createElement('div');
@@ -5222,6 +5481,119 @@
         fitStageToView(); renderTimeline(); updateInspector(); scheduleSave(); showToast(`Stage updated: ${newW}×${newH}`);
       };
     }
+
+    if (state.inspectorTab === 'pro') {
+      const layer = getActiveLayer();
+      const total = getTotalFrames();
+      body.innerHTML = `
+        <div style="font-weight:700;display:flex;justify-content:space-between;align-items:center;">
+          <span>⚡ Pro Master Panel</span>
+          <span style="font-size:10px;color:var(--text-muted);">${layer ? layer.name : ''} • F${state.currentFrame}/${total}</span>
+        </div>
+
+        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
+          <div style="font-weight:700;font-size:11.5px;color:#38bdf8;">👁 Eye-Blink Inserter (Pro)</div>
+          <div class="field-grid">
+            <div class="field"><label>Interval</label>
+              <select id="proBlinkInt" class="input">
+                <option value="1.5">Every 1.5s</option>
+                <option value="2.5" selected>Every 2.5s</option>
+                <option value="3.5">Every 3.5s</option>
+                <option value="random">Random (Natural)</option>
+              </select>
+            </div>
+            <div class="field"><label>Closed Hold (f)</label><input id="proBlinkHold" type="number" min="1" max="8" class="input" value="3"></div>
+            <div class="field"><label>From Frame</label><input id="proBlinkFrom" type="number" min="1" max="${total}" class="input" value="1"></div>
+            <div class="field"><label>To Frame</label><input id="proBlinkTo" type="number" min="1" max="${total}" class="input" value="${total}"></div>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:11px;">
+            <input type="checkbox" id="proHalfBlink" checked /> Include Half-Blink (F1→F2→F3→F2→F1)
+          </label>
+          <button class="pill-btn primary" id="proRunBlinkBtn">Insert Pro Eye-Blinks</button>
+        </div>
+
+        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
+          <div style="font-weight:700;font-size:11.5px;color:#a855f7;">⏱ Keyframe Gap Manager</div>
+          <div class="preset-row">
+            <button class="pill-btn" data-space="1" style="flex:1;">On 1s</button>
+            <button class="pill-btn" data-space="2" style="flex:1;">On 2s</button>
+            <button class="pill-btn" data-space="3" style="flex:1;">On 3s</button>
+            <button class="pill-btn" data-space="4" style="flex:1;">On 4s</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proGapPlusBtn" style="flex:1;">+1f Gap</button>
+            <button class="pill-btn" id="proGapMinusBtn" style="flex:1;">-1f Gap</button>
+            <button class="pill-btn" id="proRevKeysBtn" style="flex:1;">⇄ Reverse</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proBakeTweenBtn" style="flex:1;">Bake Tweens</button>
+            <button class="pill-btn" id="proSyncSymBtn" style="flex:1;">🔄 Sync Sym</button>
+          </div>
+        </div>
+
+        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
+          <div style="font-weight:700;font-size:11.5px;color:#22c55e;">🎭 Generators & Action Presets</div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proGenMouthBtn" style="flex:1;">👄 8f Mouth</button>
+            <button class="pill-btn" id="proGenEyesBtn" style="flex:1;">👁 6f Eyes</button>
+            <button class="pill-btn" id="proGenTurnBtn" style="flex:1;">🔄 5-Angle</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" data-act="talking" style="flex:1;">🗣 Talk Loop</button>
+            <button class="pill-btn" data-act="breathing" style="flex:1;">🌬 Breathe</button>
+            <button class="pill-btn" data-act="swing" style="flex:1;">⛏ Axe/Dig</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" data-act="swim" style="flex:1;">🌊 Float/Swim</button>
+            <button class="pill-btn" data-act="shadow" style="flex:1;">🌑 Drop Shadow</button>
+            <button class="pill-btn" id="proRigBtn" style="flex:1;">🧍 Body Rig</button>
+          </div>
+        </div>
+
+        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
+          <div style="font-weight:700;font-size:11.5px;color:#f59e0b;">✨ Mask, Trace & VFX Layers</div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proMaskAboveBtn" style="flex:1;">🎭 Mask Above</button>
+            <button class="pill-btn" id="proTraceRefBtn" style="flex:1;">🖼 Trace 35%</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" data-vfx="rain" style="flex:1;">🌧 Rain</button>
+            <button class="pill-btn" data-vfx="snow" style="flex:1;">❄ Sparkles</button>
+            <button class="pill-btn" data-vfx="night" style="flex:1;">🌙 Day→Night</button>
+          </div>
+        </div>
+      `;
+
+      body.querySelector('#proRunBlinkBtn').onclick = () => {
+        runProEyeBlinkInserter({
+          intervalSec: body.querySelector('#proBlinkInt').value,
+          holdFrames: body.querySelector('#proBlinkHold').value,
+          fromFrame: body.querySelector('#proBlinkFrom').value,
+          toFrame: body.querySelector('#proBlinkTo').value,
+          halfBlink: body.querySelector('#proHalfBlink').checked
+        });
+      };
+      body.querySelectorAll('[data-space]').forEach(btn => {
+        btn.onclick = () => spaceLayerKeyframes(Number(btn.dataset.space) || 2);
+      });
+      body.querySelector('#proGapPlusBtn').onclick = () => nudgeKeyframeGapFromPlayhead(1);
+      body.querySelector('#proGapMinusBtn').onclick = () => nudgeKeyframeGapFromPlayhead(-1);
+      body.querySelector('#proRevKeysBtn').onclick = reverseActiveLayerKeys;
+      body.querySelector('#proBakeTweenBtn').onclick = () => bakeCurrentLayerTweensToKeys(1);
+      body.querySelector('#proSyncSymBtn').onclick = autoSynchronizeSelectedSymbol;
+      body.querySelector('#proGenMouthBtn').onclick = generateLipSyncMouthSymbol;
+      body.querySelector('#proGenEyesBtn').onclick = generateEyesBlinkSymbol;
+      body.querySelector('#proGenTurnBtn').onclick = generateTurntableSymbol;
+      body.querySelectorAll('[data-act]').forEach(btn => {
+        btn.onclick = () => applyActionPreset(btn.dataset.act);
+      });
+      body.querySelector('#proRigBtn').onclick = createQuickCharacterRig;
+      body.querySelector('#proMaskAboveBtn').onclick = createMaskAboveActiveLayer;
+      body.querySelector('#proTraceRefBtn').onclick = toggleLayerAsTraceReference;
+      body.querySelectorAll('[data-vfx]').forEach(btn => {
+        btn.onclick = () => addVfxPresetLayer(btn.dataset.vfx);
+      });
+    }
   }
 
   document.querySelectorAll('.insp-tab').forEach(tab => {
@@ -5276,9 +5648,11 @@
       layers.forEach((layer, idx) => {
         if (hiddenByFolder[idx]) return;
         const aboveIsMask = idx > 0 && layers[idx - 1].type === 'mask';
+        const parL = layer.parentLayerId ? layers.find(p => p.id === layer.parentLayerId) : null;
         const row = document.createElement('div');
         row.className = 'layer-row' + (idx === state.activeLayerIdx ? ' active' : '') + (aboveIsMask ? ' masked-child' : '');
-        if (isFolderChild[idx] && !aboveIsMask) row.style.paddingLeft = '14px';
+        if ((isFolderChild[idx] || parL) && !aboveIsMask) row.style.paddingLeft = isFolderChild[idx] ? '14px' : '10px';
+        if (layer.isTraceRef) row.style.opacity = '0.72';
         row.onclick = () => { state.activeLayerIdx = idx; state.selectedItemIds = []; renderTimeline(); renderStage(); };
 
         if (layer.type === 'folder') {
@@ -5290,10 +5664,20 @@
           row.appendChild(foldBtn);
         }
 
+        if (parL) {
+          const pLink = document.createElement('span');
+          pLink.className = 'layer-type-badge';
+          pLink.style.cssText = 'color:#38bdf8;font-weight:700;font-size:11px;';
+          pLink.textContent = '↳';
+          pLink.title = `Parented to ${parL.name}`;
+          row.appendChild(pLink);
+        }
+
         const typeIcons = { normal: '📄', folder: '📁', mask: '🎭', guide: '〰️', camera: '🎥', audio: '🔊' };
         const tBadge = document.createElement('span');
         tBadge.className = 'layer-type-badge';
-        tBadge.textContent = typeIcons[layer.type || 'normal'] || '📄';
+        tBadge.textContent = layer.isTraceRef ? '🖼' : (typeIcons[layer.type || 'normal'] || '📄');
+        if (layer.isTraceRef) tBadge.title = 'Trace Reference (35% dimmed, skipped on export)';
 
         const cDot = document.createElement('span');
         cDot.className = 'layer-color-dot';
@@ -5332,6 +5716,7 @@
         const nameEl = document.createElement('span');
         nameEl.className = 'layer-name';
         nameEl.textContent = layer.name;
+        if (parL) nameEl.title = `Parent: ${parL.name}`;
         nameEl.ondblclick = (e) => {
           e.stopPropagation();
           const nv = prompt('Rename Layer:', layer.name);
@@ -5898,9 +6283,42 @@
     palGrid.appendChild(ch);
   });
 
+  const GRAD_PRESETS = [
+    ['Skin Warm', 'linear', '#fde0c4', '#f4a261', 90],
+    ['Skin Shade', 'radial', '#ffedd5', '#e76f51', 0],
+    ['Sky Blue', 'linear', '#bae6fd', '#3b82f6', 90],
+    ['Grass Green', 'linear', '#86efac', '#16a34a', 90],
+    ['Night Dusk', 'linear', '#1e1b4b', '#4c1d95', 90],
+    ['Fire Gold', 'radial', '#fef08a', '#ea580c', 0]
+  ];
+  const gradPresetsRowEl = document.getElementById('gradPresetsRow');
+  if (gradPresetsRowEl) {
+    GRAD_PRESETS.forEach(([nm, ft, c1, c2, ang]) => {
+      const b = document.createElement('button');
+      b.className = 'preset-chip';
+      b.style.cssText = `background:${ft === 'radial' ? `radial-gradient(${c1},${c2})` : `linear-gradient(${ang}deg,${c1},${c2})`};color:#0f172a;font-weight:700;text-shadow:0 0 3px #fff;`;
+      b.textContent = nm;
+      b.onclick = () => {
+        pendingFType = ft; pendingC1 = c1; pendingC2 = c2;
+        document.getElementById('gradAngleRange').value = ang;
+        document.getElementById('gradAngleLbl').textContent = `${ang}°`;
+        document.getElementById('nativeColor1').value = c1;
+        document.getElementById('nativeColor2').value = c2;
+        document.getElementById('hexColorInput').value = c1;
+        syncColorModalUI();
+      };
+      gradPresetsRowEl.appendChild(b);
+    });
+  }
+
   function syncColorModalUI() {
     document.querySelectorAll('#fillTypeRow .preset-chip').forEach(c => c.classList.toggle('active', c.dataset.ftype === pendingFType));
-    document.getElementById('gradColor2Wrap').style.display = (pendingFType === 'linear' || pendingFType === 'radial') ? 'flex' : 'none';
+    const isGrad = (pendingFType === 'linear' || pendingFType === 'radial');
+    document.getElementById('gradColor2Wrap').style.display = isGrad ? 'flex' : 'none';
+    const aw = document.getElementById('gradAngleWrap');
+    if (aw) aw.style.display = pendingFType === 'linear' ? 'flex' : 'none';
+    const pw = document.getElementById('gradPresetsWrap');
+    if (pw) pw.style.display = colorTarget === 'fill' ? 'flex' : 'none';
   }
   document.querySelectorAll('#fillTypeRow .preset-chip').forEach(c => {
     c.onclick = () => { pendingFType = c.dataset.ftype; syncColorModalUI(); };
@@ -5915,6 +6333,11 @@
     document.getElementById('nativeColor1').value = pendingC1 && pendingC1.startsWith('#') ? pendingC1 : '#3b82f6';
     document.getElementById('nativeColor2').value = pendingC2;
     document.getElementById('hexColorInput').value = pendingC1;
+    const angEl = document.getElementById('gradAngleRange');
+    if (angEl) {
+      angEl.value = state.gradAngle || 0;
+      document.getElementById('gradAngleLbl').textContent = `${state.gradAngle || 0}°`;
+    }
     syncColorModalUI();
     openModal('colorModal');
   }
@@ -5922,20 +6345,28 @@
   document.getElementById('railStrokeSwatch').onclick = () => openColorModal('stroke');
   document.getElementById('nativeColor1').oninput = (e) => { pendingC1 = e.target.value; document.getElementById('hexColorInput').value = pendingC1; };
   document.getElementById('nativeColor2').oninput = (e) => { pendingC2 = e.target.value; };
+  const gradAngleEl = document.getElementById('gradAngleRange');
+  if (gradAngleEl) {
+    gradAngleEl.oninput = (e) => { document.getElementById('gradAngleLbl').textContent = `${e.target.value}°`; };
+  }
   document.getElementById('hexColorInput').oninput = (e) => { pendingC1 = e.target.value.trim(); };
   document.getElementById('btnApplyColor').onclick = () => {
+    const chosenAng = Number(document.getElementById('gradAngleRange')?.value ?? state.gradAngle) || 0;
     if (colorTarget === 'fill') {
       state.fillType = pendingFType;
       state.fillColor = pendingFType === 'none' ? 'none' : pendingC1;
       state.fillColor2 = pendingC2;
+      state.gradAngle = chosenAng;
     } else {
       state.strokeColor = pendingFType === 'none' ? 'none' : pendingC1;
     }
     const sel = getSelectedItemsContext();
     if (sel.selected.length) {
       sel.selected.forEach(it => {
-        if (colorTarget === 'fill') { it.fillType = state.fillType; it.fill = state.fillColor; it.fill2 = state.fillColor2; }
-        else it.stroke = state.strokeColor;
+        if (colorTarget === 'fill') {
+          it.fillType = state.fillType; it.fill = state.fillColor; it.fill2 = state.fillColor2; it.gradAngle = state.gradAngle;
+          if (it.role === 'line') it.role = 'both';
+        } else it.stroke = state.strokeColor;
       });
       pushHistory(); renderStage();
     }
@@ -6540,7 +6971,8 @@
   function createQuickCharacterRig() {
     const layers = getActiveLayers();
     const total = getTotalFrames();
-    const bodyId = uid('lay');
+    const torsoId = uid('lay');
+    const headId = uid('lay');
     const folderId = uid('lay');
     const mk = (id, name, color, parentLayerId = null) => ({
       id, name, type: 'normal', visible: true, locked: false, outline: false, color, parentLayerId,
@@ -6548,19 +6980,567 @@
     });
     const rig = [
       { id: folderId, name: 'Character_Rig', type: 'folder', visible: true, locked: false, outline: false, collapsed: false, color: '#f59e0b', spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [] }] },
-      mk(uid('lay'), 'Mouth', '#ec4899', bodyId),
-      mk(uid('lay'), 'Eyes', '#0ea5e9', bodyId),
-      mk(uid('lay'), 'Head', '#a855f7', bodyId),
-      mk(uid('lay'), 'Left_Arm', '#f97316', bodyId),
-      mk(bodyId, 'Body', '#22c55e', null),
-      mk(uid('lay'), 'Right_Arm', '#f97316', bodyId),
-      mk(uid('lay'), 'Left_Leg', '#38bdf8', bodyId),
-      mk(uid('lay'), 'Right_Leg', '#38bdf8', bodyId)
+      mk(uid('lay'), 'Mouth', '#ec4899', headId),
+      mk(uid('lay'), 'Eyes', '#0ea5e9', headId),
+      mk(headId, 'Head', '#a855f7', torsoId),
+      mk(uid('lay'), 'Front_Arm', '#f97316', torsoId),
+      mk(uid('lay'), 'Front_Leg', '#38bdf8', torsoId),
+      mk(torsoId, 'Body_Torso', '#22c55e', null),
+      mk(uid('lay'), 'Back_Arm', '#fb923c', torsoId),
+      mk(uid('lay'), 'Back_Leg', '#0284c7', torsoId)
     ];
     layers.unshift(...rig);
-    state.activeLayerIdx = 5; // Select Body layer, not Folder header!
+    state.activeLayerIdx = 6; // Select Body_Torso layer
     pushHistory(); renderTimeline(); renderStage();
-    showToast('Created Character Rig (auto-parented to Body)!');
+    showToast('Created Rig (Mouth/Eyes → Head → Body_Torso)!');
+  }
+
+  function openProMasterPanel() {
+    state.inspectorTab = 'pro';
+    document.querySelectorAll('.insp-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'pro'));
+    const side = document.getElementById('sideInspector');
+    if (side) side.classList.add('mobile-open');
+    updateInspector();
+  }
+
+  function applyPivotPreservingWorldPos(item, nx, ny) {
+    if (!item) return;
+    const ox = item.pivotX || 0, oy = item.pivotY || 0;
+    const rs = getItemLinearRS(item);
+    const delta = rs.transformPoint(new DOMPoint(nx - ox, ny - oy));
+    item.x = Math.round(item.x + delta.x);
+    item.y = Math.round(item.y + delta.y);
+    item.pivotX = Math.round(nx);
+    item.pivotY = Math.round(ny);
+  }
+
+  function recenterPathItem(item) {
+    if (!item || !item.points || item.points.length < 2) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of item.points) {
+      if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+    }
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    item.x += cx; item.y += cy;
+    for (const p of item.points) {
+      p.x -= cx; p.y -= cy;
+      if (p.h1) { p.h1.x -= cx; p.h1.y -= cy; }
+      if (p.h2) { p.h2.x -= cx; p.h2.y -= cy; }
+    }
+  }
+
+  function smoothVectorItem(item) {
+    if (!item) return;
+    if (item.type === 'line') {
+      if (item.cx === undefined) {
+        item.cx = (item.x1 + item.x2) / 2;
+        item.cy = (item.y1 + item.y2) / 2 - 24;
+      }
+      return;
+    }
+    if (item.type !== 'path' || !item.points || item.points.length < 3) return;
+    item.smooth = true;
+    const pts = item.points;
+    const next = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      next.push({ x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4, w: b.w ?? 1 });
+    }
+    next.push(pts[pts.length - 1]);
+    item.points = next;
+    recenterPathItem(item);
+  }
+
+  function straightenVectorItem(item) {
+    if (!item) return;
+    if (item.type === 'line') {
+      delete item.cx; delete item.cy;
+      return;
+    }
+    if (item.type !== 'path' || !item.points || item.points.length < 3) return;
+    const rdp = (arr, tol) => {
+      if (arr.length <= 2) return arr;
+      const a = arr[0], b = arr[arr.length - 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      let maxD = 0, idx = 0;
+      for (let i = 1; i < arr.length - 1; i++) {
+        const p = arr[i];
+        const d = Math.abs((b.y - a.y) * p.x - (b.x - a.x) * p.y + b.x * a.y - b.y * a.x) / len;
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > tol) {
+        const left = rdp(arr.slice(0, idx + 1), tol);
+        const right = rdp(arr.slice(idx), tol);
+        return [...left.slice(0, -1), ...right];
+      }
+      return [a, b];
+    };
+    const pts = rdp(item.points, 8);
+    item.points = pts.map(p => ({ x: p.x, y: p.y, w: p.w ?? 1 }));
+    item.smooth = false;
+    recenterPathItem(item);
+  }
+
+  function createMaskAboveActiveLayer() {
+    const layers = getActiveLayers();
+    const cur = getActiveLayer();
+    if (!cur) return;
+    const total = getTotalFrames();
+    const sel = getPrimarySelected();
+    const it = sel.item;
+    const cx = it ? it.x : state.project.width / 2;
+    const cy = it ? it.y : state.project.height / 2;
+    let rx = 130, ry = 130;
+    if (it) {
+      const b = getItemLocalBounds(it);
+      rx = Math.max(40, Math.round(((b.maxX - b.minX) * Math.abs(it.scaleX ?? 1)) * 0.48));
+      ry = Math.max(40, Math.round(((b.maxY - b.minY) * Math.abs(it.scaleY ?? 1)) * 0.48));
+    }
+    const maskLayer = {
+      id: uid('lay'), name: `Mask_${cur.name}`.slice(0, 22), type: 'mask',
+      visible: true, locked: false, outline: false, color: '#a855f7',
+      spans: [{
+        id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear',
+        items: [{
+          id: uid('mk'), role: 'fill', type: 'oval',
+          x: cx, y: cy, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
+          opacity: 1, pivotX: 0, pivotY: 0, parentId: null,
+          fillType: 'solid', fill: '#38bdf8', stroke: 'none', strokeWidth: 0, rx, ry
+        }]
+      }]
+    };
+    layers.splice(state.activeLayerIdx, 0, maskLayer);
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Added Mask above "${cur.name}" (move/resize oval mask)!`);
+  }
+
+  function toggleLayerAsTraceReference() {
+    const cur = getActiveLayer();
+    if (!cur) return;
+    if (cur.isTraceRef) {
+      cur.isTraceRef = false;
+      cur.opacity = cur._prevTraceOpacity ?? 1;
+      cur.locked = false;
+      showToast(`"${cur.name}" restored as normal layer`);
+    } else {
+      cur._prevTraceOpacity = cur.opacity ?? 1;
+      cur.isTraceRef = true;
+      cur.opacity = 0.35;
+      cur.locked = true;
+      showToast(`"${cur.name}" set as Trace Reference (35% dimmed, locked, skipped on export)`);
+    }
+    renderTimeline(); renderStage(); updateInspector(); scheduleSave();
+  }
+
+  function insertGeneratedSymbolToStage(sym) {
+    state.project.symbols.push(sym);
+    state.selectedLibSymbolId = sym.id;
+    let ls = getActiveLayers();
+    let cur = getActiveLayer();
+    if (!cur || cur.locked || ['folder','camera','audio'].includes(cur.type)) {
+      const fb = ls.findIndex(l => !l.locked && (!l.type || l.type === 'normal'));
+      if (fb >= 0) state.activeLayerIdx = fb;
+      else addLayerOfType('normal');
+    }
+    const info = getActiveSpanInfo(true);
+    if (info) {
+      const inst = {
+        id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id,
+        playbackMode: 'single', firstFrame: 1,
+        x: state.project.width / 2, y: state.project.height / 2,
+        scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
+        opacity: 1, pivotX: 0, pivotY: 0, parentId: null
+      };
+      info.span.items.push(inst);
+      state.selectedItemIds = [inst.id];
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+  }
+
+  function generateLipSyncMouthSymbol() {
+    const poses = [
+      { label: 'Closed', rx: 28, ry: 4, fill: '#9f1239', teeth: false, tongue: false },
+      { label: 'Ah', rx: 26, ry: 22, fill: '#7f1d1d', teeth: true, tongue: true },
+      { label: 'Oh', rx: 16, ry: 20, fill: '#7f1d1d', teeth: false, tongue: true },
+      { label: 'Ee', rx: 32, ry: 12, fill: '#881337', teeth: true, tongue: false },
+      { label: 'Fv', rx: 26, ry: 9, fill: '#9f1239', teeth: true, tongue: false },
+      { label: 'Mbp', rx: 26, ry: 3, fill: '#881337', teeth: false, tongue: false },
+      { label: 'L', rx: 24, ry: 16, fill: '#7f1d1d', teeth: true, tongue: true },
+      { label: 'Smile', rx: 30, ry: 11, fill: '#be123c', teeth: true, tongue: false }
+    ];
+    const spans = poses.map((p, idx) => {
+      const items = [
+        { id: uid('mp'), role: 'both', type: 'oval', x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: p.fill, stroke: '#1e1b4b', strokeWidth: 4, rx: p.rx, ry: p.ry }
+      ];
+      if (p.teeth) {
+        items.push({ id: uid('mt'), role: 'fill', type: 'rect', x: 0, y: -Math.max(3, p.ry * 0.45), scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: 'none', strokeWidth: 0, w: p.rx * 1.35, h: Math.max(4, p.ry * 0.35), rx: 3 });
+      }
+      if (p.tongue) {
+        items.push({ id: uid('mg'), role: 'fill', type: 'oval', x: 0, y: Math.max(4, p.ry * 0.45), scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fb7185', stroke: 'none', strokeWidth: 0, rx: p.rx * 0.58, ry: Math.max(4, p.ry * 0.36) });
+      }
+      return { id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items };
+    });
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Mouth_Shapes_8', kind: 'graphic', totalFrames: 8,
+      layers: [{ id: uid('lay'), name: 'Mouth_Shapes', type: 'normal', visible: true, locked: false, outline: false, spans }]
+    });
+    showToast('Created 8-Pose Lip-Sync Mouth Symbol!');
+  }
+
+  function generateEyesBlinkSymbol() {
+    const mkEyePair = (ryEye, lidRy = 0, browY = -36, browRot = 0) => {
+      const items = [];
+      for (const sx of [-36, 36]) {
+        items.push({ id: uid('ew'), role: 'both', type: 'oval', x: sx, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 4, rx: 22, ry: ryEye });
+        if (ryEye >= 10) {
+          items.push({ id: uid('ep'), role: 'fill', type: 'oval', x: sx, y: 1, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#334155', fill2: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 10, ry: Math.min(11, ryEye - 2) });
+          items.push({ id: uid('eh'), role: 'fill', type: 'oval', x: sx - 4, y: -3, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: 'none', strokeWidth: 0, rx: 3.5, ry: 3.5 });
+        }
+        if (lidRy > 0) {
+          items.push({ id: uid('el'), role: 'both', type: 'rect', x: sx, y: -ryEye * 0.45, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#f4a261', stroke: '#0f172a', strokeWidth: 3, w: 46, h: lidRy, rx: 4 });
+        }
+        items.push({ id: uid('eb'), role: 'line', type: 'line', x: sx, y: browY, scaleX: 1, scaleY: 1, rotation: sx < 0 ? browRot : -browRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#1e293b', strokeWidth: 5, x1: -18, y1: 0, x2: 18, y2: 0 });
+      }
+      return items;
+    };
+    const frames = [
+      mkEyePair(24, 0, -34, 0),       // F1: Open
+      mkEyePair(14, 14, -30, 0),      // F2: Half-Blink
+      mkEyePair(3, 0, -24, 0),        // F3: Closed Blink
+      mkEyePair(18, 0, -36, -0.15),   // F4: Happy
+      mkEyePair(19, 10, -28, 0.35),   // F5: Angry
+      mkEyePair(29, 0, -44, -0.1)     // F6: Surprised
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Eyes_Blink_6', kind: 'graphic', totalFrames: 6,
+      layers: [{
+        id: uid('lay'), name: 'Eyes_Expressions', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    });
+    showToast('Created 6-Pose Eyes & Blink Symbol (F1 Open, F2 Half, F3 Closed)!');
+  }
+
+  function generateTurntableSymbol() {
+    const mkAngle = (faceOffset, dirScale, isBack = false) => {
+      const items = [
+        // Torso & Shirt
+        { id: uid('tb'), role: 'both', type: 'rect', x: 0, y: 78, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#38bdf8', fill2: '#0284c7', gradAngle: 90, stroke: '#0f172a', strokeWidth: 5, w: isBack ? 96 : Math.round(96 * (0.65 + 0.35 * dirScale)), h: 112, rx: 22 },
+        // Head base
+        { id: uid('th'), role: 'both', type: 'oval', x: 0, y: -32, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#fde0c4', fill2: '#f4a261', gradAngle: 90, stroke: '#0f172a', strokeWidth: 5, rx: 58, ry: 64 },
+        // Hair cap
+        { id: uid('thair'), role: 'both', type: 'oval', x: -faceOffset * 0.25, y: isBack ? -36 : -68, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#451a03', fill2: '#1e1b4b', gradAngle: 90, stroke: '#0f172a', strokeWidth: 4, rx: isBack ? 60 : 54, ry: isBack ? 60 : 32 }
+      ];
+      if (!isBack) {
+        items.push(
+          { id: uid('te1'), role: 'fill', type: 'oval', x: faceOffset - 16 * dirScale, y: -34, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 6, ry: 9 },
+          { id: uid('te2'), role: 'fill', type: 'oval', x: faceOffset + 16 * dirScale, y: -34, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 6, ry: 9 },
+          { id: uid('tm'), role: 'line', type: 'line', x: faceOffset, y: -4, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#9f1239', strokeWidth: 4, x1: -14 * dirScale, y1: 0, x2: 14 * dirScale, y2: 0, cx: 0, cy: 8 }
+        );
+      }
+      return items;
+    };
+    const angles = [
+      mkAngle(0, 1, false),       // F1: Front
+      mkAngle(-24, 0.72, false),  // F2: 3/4 Left
+      mkAngle(-44, 0.4, false),   // F3: Side Left
+      mkAngle(24, 0.72, false),   // F4: 3/4 Right
+      mkAngle(0, 1, true)         // F5: Back
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Char_Turnaround_5Angles', kind: 'graphic', totalFrames: 5,
+      layers: [{
+        id: uid('lay'), name: 'Turntable_Poses', type: 'normal', visible: true, locked: false, outline: false,
+        spans: angles.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    });
+    showToast('Created 5-Angle Turnaround Symbol (Front, 3/4 L, Side, 3/4 R, Back)!');
+  }
+
+  // ===== PRO MASTER PANEL ENGINES (Blink Inserter, Gap Manager, Auto Sync, Action & VFX Presets) =====
+  function runProEyeBlinkInserter(opts = {}) {
+    const sel = getPrimarySelected();
+    const it = sel.item;
+    if (!it || it.type !== 'symbol') { showToast('Select an Eyes / Head Graphic Symbol first'); return; }
+    const sym = state.project.symbols.find(s => s.id === it.symbolId);
+    if (!sym || sym.totalFrames < 2) { showToast('Symbol needs 2+ poses (use +6f Eyes generator!)'); return; }
+    const activeLayer = getActiveLayer();
+    const total = getTotalFrames();
+    const fps = state.project.fps || 24;
+    const fromF = clamp(Number(opts.fromFrame) || 1, 1, total);
+    const toF = clamp(Number(opts.toFrame) || total, fromF, total);
+    const hold = clamp(Number(opts.holdFrames) || 3, 1, 8);
+    const useHalf = !!opts.halfBlink && sym.totalFrames >= 3;
+    const openPose = 1;
+    const halfPose = useHalf ? 2 : 1;
+    const closedPose = useHalf ? 3 : 2;
+    const applyPose = (f, pose) => {
+      if (f < 1 || f > total) return;
+      splitSpanAt(activeLayer, f, false);
+      const spInfo = getSpanAt(activeLayer, f);
+      const inst = spInfo && spInfo.span.items.find(x => x.id === it.id);
+      if (inst) {
+        spInfo.span.tweenType = 'none';
+        inst.playbackMode = 'single';
+        inst.firstFrame = pose;
+      }
+    };
+    const isRand = opts.intervalSec === 'random';
+    const baseSec = isRand ? 2.2 : (Number(opts.intervalSec) || 2.5);
+    let f = fromF + Math.max(4, Math.round(fps * 0.4));
+    let count = 0;
+    while (f + hold + 2 <= toF) {
+      if (useHalf) {
+        applyPose(f, halfPose);
+        applyPose(f + 1, closedPose);
+        applyPose(f + 1 + hold, halfPose);
+        applyPose(f + 2 + hold, openPose);
+      } else {
+        applyPose(f, closedPose);
+        applyPose(f + hold, openPose);
+      }
+      count++;
+      const stepSec = isRand ? (1.4 + ((count * 37) % 23) / 10) : baseSec;
+      f += Math.max(8, Math.round(fps * stepSec));
+    }
+    if (!count && toF - fromF >= 3) {
+      applyPose(fromF, openPose);
+      applyPose(fromF + 1, closedPose);
+      applyPose(Math.min(toF, fromF + 1 + hold), openPose);
+      count = 1;
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Pro Blink: inserted ${count} blink(s) in F${fromF}–F${toF}!`);
+  }
+
+  function spaceLayerKeyframes(step = 2) {
+    const layer = getActiveLayer();
+    if (!layer || !layer.spans.length) return;
+    const stepN = clamp(Math.round(step), 1, 12);
+    const oldSpans = layer.spans.map(s => deepClone(s));
+    let curF = 1;
+    const newSpans = oldSpans.map((sp, i) => {
+      sp.startFrame = curF;
+      const isLast = i === oldSpans.length - 1;
+      curF += stepN;
+      sp.endFrame = curF - 1;
+      return sp;
+    });
+    const lastEnd = curF - 1;
+    if (lastEnd > getTotalFrames()) setTotalFrames(lastEnd);
+    else if (newSpans.length) newSpans[newSpans.length - 1].endFrame = Math.max(lastEnd, getTotalFrames());
+    layer.spans = newSpans;
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Spaced ${newSpans.length} keyframes On ${stepN}s!`);
+  }
+
+  function nudgeKeyframeGapFromPlayhead(delta = 1) {
+    const layer = getActiveLayer();
+    if (!layer || !layer.spans.length) return;
+    const info = getSpanAt(layer, state.currentFrame);
+    if (!info) return;
+    const idx = info.index;
+    const d = Math.round(delta);
+    if (d > 0) {
+      info.span.endFrame += d;
+      for (let j = idx + 1; j < layer.spans.length; j++) {
+        layer.spans[j].startFrame += d;
+        layer.spans[j].endFrame += d;
+      }
+      const last = layer.spans[layer.spans.length - 1];
+      if (last.endFrame > getTotalFrames()) setTotalFrames(last.endFrame);
+    } else if (d < 0) {
+      const spanLen = info.span.endFrame - info.span.startFrame + 1;
+      if (spanLen <= 1) { showToast('Current keyframe is already 1 frame short'); return; }
+      const shrink = Math.min(-d, spanLen - 1);
+      info.span.endFrame -= shrink;
+      for (let j = idx + 1; j < layer.spans.length; j++) {
+        layer.spans[j].startFrame -= shrink;
+        layer.spans[j].endFrame -= shrink;
+      }
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(d > 0 ? `+${d}f Gap inserted after playhead` : `Reduced gap before next key`);
+  }
+
+  function bakeCurrentLayerTweensToKeys(step = 1) {
+    const layer = getActiveLayer();
+    const layers = getActiveLayers();
+    if (!layer) return;
+    const total = getTotalFrames();
+    const st = clamp(Math.round(step) || 1, 1, 4);
+    const baked = [];
+    for (let f = 1; f <= total; f += st) {
+      const items = deepClone(getItemsAtFrame(layer, f, layers));
+      const endF = Math.min(total, f + st - 1);
+      baked.push({ id: uid('sp'), startFrame: f, endFrame: endF, tweenType: 'none', ease: 'linear', items });
+    }
+    layer.spans = baked;
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Baked ${baked.length} real keyframes (On ${st}s)!`);
+  }
+
+  function reverseActiveLayerKeys() {
+    const layer = getActiveLayer();
+    if (!layer || layer.spans.length < 2) { showToast('Need 2+ keyframes to reverse'); return; }
+    const durs = layer.spans.map(sp => sp.endFrame - sp.startFrame + 1);
+    const revItems = layer.spans.map(sp => ({ items: deepClone(sp.items), cam: sp.cam ? deepClone(sp.cam) : undefined })).reverse();
+    let f = 1;
+    layer.spans.forEach((sp, i) => {
+      sp.startFrame = f;
+      sp.endFrame = f + durs[i] - 1;
+      sp.items = revItems[i].items;
+      if (revItems[i].cam) sp.cam = revItems[i].cam;
+      f = sp.endFrame + 1;
+    });
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Reversed ${layer.spans.length} keyframes!`);
+  }
+
+  function autoSynchronizeSelectedSymbol() {
+    const sel = getPrimarySelected();
+    const layer = getActiveLayer();
+    if (!sel.item || sel.item.type !== 'symbol') { showToast('Select a Graphic Symbol instance first'); return; }
+    const sym = state.project.symbols.find(s => s.id === sel.item.symbolId);
+    const symLen = Math.max(1, sym ? sym.totalFrames : 12);
+    const baseStart = layer.spans[0] ? layer.spans[0].startFrame : 1;
+    let synced = 0;
+    layer.spans.forEach(sp => {
+      const inst = sp.items.find(x => x.id === sel.item.id || x.symbolId === sel.item.symbolId);
+      if (inst) {
+        inst.playbackMode = inst.playbackMode === 'single' ? 'single' : 'loop';
+        inst.firstFrame = ((sp.startFrame - baseStart) % symLen) + 1;
+        synced++;
+      }
+    });
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Auto-Synced symbol across ${synced} keyframe(s)!`);
+  }
+
+  function applyActionPreset(preset) {
+    const sel = getPrimarySelected();
+    if (!sel.item) { showToast('Select a character part or symbol first'); return; }
+    const layer = getActiveLayer();
+    const base = deepClone(sel.item);
+    const total = Math.max(12, getTotalFrames());
+    const fps = state.project.fps || 24;
+
+    if (preset === 'shadow') {
+      const b = getItemLocalBounds(base);
+      const footY = base.y + (b.maxY * Math.abs(base.scaleY ?? 1));
+      const rx = Math.max(24, Math.round(((b.maxX - b.minX) * Math.abs(base.scaleX ?? 1)) * 0.45));
+      const info = getActiveSpanInfo(true);
+      if (info) {
+        info.span.items.unshift({
+          id: uid('shd'), role: 'fill', type: 'oval',
+          x: Math.round(base.x), y: Math.round(footY + 6), scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
+          opacity: 0.32, pivotX: 0, pivotY: 0, parentId: null,
+          fillType: 'radial', fill: '#0f172a', fill2: '#64748b', stroke: 'none', strokeWidth: 0,
+          rx, ry: Math.max(8, Math.round(rx * 0.28))
+        });
+        pushHistory(); renderStage(); updateInspector();
+        showToast('Added Drop Ground Shadow under selection!');
+      }
+      return;
+    }
+
+    const stepMap = {
+      talking: Math.max(4, Math.round(fps * 0.2)),
+      breathing: Math.max(8, Math.round(fps * 0.6)),
+      swing: Math.max(5, Math.round(fps * 0.24)),
+      swim: Math.max(6, Math.round(fps * 0.35))
+    };
+    const step = stepMap[preset] || 6;
+    let phase = 0;
+    for (let f = 1; f <= total; f += step) {
+      splitSpanAt(layer, f, false);
+      const info = getSpanAt(layer, f);
+      const inst = info && info.span.items.find(x => x.id === base.id);
+      if (inst) {
+        if (preset === 'talking') {
+          const p = phase % 4;
+          inst.y = Math.round(base.y + (p === 1 ? -6 : p === 3 ? -3 : 0));
+          inst.rotation = Number(((base.rotation || 0) + (p === 1 ? 0.06 : p === 3 ? -0.05 : 0)).toFixed(3));
+          info.span.ease = 'overshoot';
+        } else if (preset === 'breathing') {
+          const up = phase % 2 === 1;
+          inst.scaleY = Number(((base.scaleY ?? 1) * (up ? 1.035 : 0.985)).toFixed(3));
+          inst.scaleX = Number(((base.scaleX ?? 1) * (up ? 1.015 : 0.995)).toFixed(3));
+          inst.y = Math.round(base.y + (up ? -4 : 0));
+          info.span.ease = 'easeInOut';
+        } else if (preset === 'swing') {
+          const p = phase % 3; // 0 idle -> 1 anticipation back -> 2 smash forward
+          inst.rotation = Number(((base.rotation || 0) + (p === 1 ? -0.58 : p === 2 ? 0.82 : 0)).toFixed(3));
+          inst.y = Math.round(base.y + (p === 1 ? -10 : p === 2 ? 12 : 0));
+          info.span.ease = p === 2 ? 'overshoot' : 'easeIn';
+        } else if (preset === 'swim') {
+          const p = phase % 2 === 1;
+          inst.y = Math.round(base.y + (p ? -18 : 12));
+          inst.rotation = Number(((base.rotation || 0) + (p ? -0.08 : 0.08)).toFixed(3));
+          info.span.ease = 'easeInOut';
+        }
+        info.span.tweenType = f + step <= total ? 'classic' : 'none';
+      }
+      phase++;
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Applied ${preset.toUpperCase()} animation preset!`);
+  }
+
+  function addVfxPresetLayer(vfxType) {
+    const layers = getActiveLayers();
+    const total = getTotalFrames();
+    const W = state.project.width, H = state.project.height;
+    if (vfxType === 'night') {
+      const spans = [
+        {
+          id: uid('sp'), startFrame: 1, endFrame: Math.max(2, total), tweenType: 'classic', ease: 'easeInOut',
+          items: [{ id: uid('vn1'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.02, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#312e81', fill2: '#020617', stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 }]
+        }
+      ];
+      if (total >= 2) {
+        spans[0].endFrame = Math.max(1, total - 1);
+        spans.push({
+          id: uid('sp'), startFrame: total, endFrame: total, tweenType: 'none', ease: 'linear',
+          items: [{ id: uid('vn1'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.62, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#312e81', fill2: '#020617', stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 }]
+        });
+      }
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_DayToNight', type: 'normal', visible: true, locked: false, outline: false,
+        blendMode: 'multiply', opacity: 1, color: '#6366f1', spans
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast('Added Day → Night Lighting VFX layer!');
+      return;
+    }
+
+    const step = 2;
+    const isRain = vfxType === 'rain';
+    const spans = [];
+    for (let f = 1; f <= total; f += step) {
+      const items = [];
+      const count = isRain ? 22 : 18;
+      for (let k = 0; k < count; k++) {
+        const px = ((k * 173 + f * (isRain ? 27 : 19)) % (W + 80)) - 40;
+        const py = ((k * 139 + f * (isRain ? 68 : 26)) % (H + 80)) - 40;
+        if (isRain) {
+          items.push({ id: uid('vr'), role: 'line', type: 'line', x: px, y: py, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.55, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#bae6fd', strokeWidth: 2, x1: 0, y1: 0, x2: -14, y2: 38 });
+        } else {
+          const r = 3 + ((k + f) % 5);
+          items.push({ id: uid('vs'), role: 'fill', type: 'oval', x: px, y: py, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.8, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef9c3', stroke: 'none', strokeWidth: 0, rx: r, ry: r });
+        }
+      }
+      spans.push({ id: uid('sp'), startFrame: f, endFrame: Math.min(total, f + step - 1), tweenType: 'none', ease: 'linear', items });
+    }
+    layers.unshift({
+      id: uid('lay'), name: isRain ? 'VFX_Rain' : 'VFX_Sparkles', type: 'normal', visible: true, locked: false, outline: false,
+      color: isRain ? '#38bdf8' : '#facc15', spans
+    });
+    state.activeLayerIdx = 0;
+    pushHistory(); renderTimeline(); renderStage();
+    showToast(`Added animated ${isRain ? 'Rain' : 'Snow/Sparkle'} VFX layer!`);
   }
 
   let lipSyncTargetRef = null;
@@ -6859,6 +7839,9 @@
   };
   document.getElementById('btnObjDistribute').onclick = distributeSelectionToLayers;
   document.getElementById('menuDistributeLayers').onclick = () => { closeAnMenu(); distributeSelectionToLayers(); };
+  document.getElementById('menuCreateMaskAbove').onclick = () => { closeAnMenu(); createMaskAboveActiveLayer(); };
+  document.getElementById('menuSetTraceRef').onclick = () => { closeAnMenu(); toggleLayerAsTraceReference(); };
+  document.getElementById('menuOpenProPanel').onclick = () => { closeAnMenu(); openProMasterPanel(); };
   document.getElementById('menuQuickCharRig').onclick = () => { closeAnMenu(); createQuickCharacterRig(); };
   document.getElementById('menuAutoLipSync').onclick = () => { closeAnMenu(); runAutoLipSync(); };
   document.getElementById('menuAutoBlink').onclick = () => { closeAnMenu(); runAutoEyeBlink(); };
