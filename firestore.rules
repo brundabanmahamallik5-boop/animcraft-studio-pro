@@ -9,7 +9,7 @@ rules_version = '2';
 //   height: number (required, 64..4096),
 //   fps: number (required, 1..60),
 //   bgColor: string (required, size <= 32),
-//   totalFrames: number (required, 1..25000),
+//   totalFrames: number (required, 1..45000),
 //   thumbnail: string (optional, size <= 120000),
 //   sceneJson: string (required, size <= 850000),
 //   createdAt: timestamp (required, immutable),
@@ -50,7 +50,7 @@ service cloud.firestore {
         && data.height is number && data.height >= 64 && data.height <= 4096
         && data.fps is number && data.fps >= 1 && data.fps <= 60
         && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 32
-        && data.totalFrames is number && data.totalFrames >= 1 && data.totalFrames <= 25000
+        && data.totalFrames is number && data.totalFrames >= 1 && data.totalFrames <= 45000
         && (!('thumbnail' in data) || (data.thumbnail is string && data.thumbnail.size() <= 120000))
         && data.sceneJson is string && data.sceneJson.size() >= 2 && data.sceneJson.size() <= 850000
         && data.createdAt is timestamp
