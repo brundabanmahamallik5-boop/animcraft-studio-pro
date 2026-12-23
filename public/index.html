@@ -1122,6 +1122,9 @@
       <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
         <input type="checkbox" id="hdImportSeparateLayers" checked /> Put each image on its own named layer (Character Rig)
       </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+        <input type="checkbox" id="hdImportAsTrace" /> 📷 Import as 35% Locked Trace Photo + Ink Layer Above
+      </label>
       <div id="hdImportHint" style="font-size:10.5px;color:var(--text-muted);line-height:1.4;">
         Stored in fast IndexedDB Blob storage — zero lag during Undo/Redo, zoom, and 4K export.
       </div>
@@ -3686,7 +3689,8 @@
           const midX = hit.x + (hit.cx !== undefined ? hit.cx : (hit.x1 + hit.x2) / 2);
           const midY = hit.y + (hit.cy !== undefined ? hit.cy : (hit.y1 + hit.y2) / 2);
           const mCss = stageToCss(midX, midY);
-          if (Math.hypot(cssX - mCss.x, cssY - mCss.y) <= 18 && Math.hypot(hit.x2 - hit.x1, hit.y2 - hit.y1) > 40) {
+          const bendHitR = e.pointerType === 'touch' ? 28 : 20;
+          if (Math.hypot(cssX - mCss.x, cssY - mCss.y) <= bendHitR && Math.hypot(hit.x2 - hit.x1, hit.y2 - hit.y1) > 10) {
             getActiveSpanInfo(true);
             const live = getActiveSpanInfo(false).span.items.find(i => i.id === hit.id);
             if (live) {
@@ -4837,6 +4841,28 @@
       strip.appendChild(zWrap);
     }
 
+    if (state.tool === 'select') {
+      const sel = getPrimarySelected();
+      if (sel.item) {
+        const mirBtn = document.createElement('button');
+        mirBtn.className = 'opt-pill';
+        mirBtn.textContent = '🪞 Mirror Dup';
+        mirBtn.onclick = () => mirrorDuplicateSelection();
+        strip.appendChild(mirBtn);
+        if (sel.item.type === 'path' || sel.item.type === 'line') {
+          const smBtn = document.createElement('button');
+          smBtn.className = 'opt-pill';
+          smBtn.textContent = '✨ Smooth';
+          smBtn.onclick = () => { smoothVectorItem(sel.item); pushHistory(); renderStage(); updateInspector(); showToast('Smoothed stroke'); };
+          const stBtn = document.createElement('button');
+          stBtn.className = 'opt-pill';
+          stBtn.textContent = '📐 Straight';
+          stBtn.onclick = () => { straightenVectorItem(sel.item); pushHistory(); renderStage(); updateInspector(); showToast('Straightened stroke'); };
+          strip.append(smBtn, stBtn);
+        }
+      }
+    }
+
     if (state.tool === 'zoom') {
       const zBtn = document.createElement('button');
       zBtn.className = 'opt-pill';
@@ -5548,6 +5574,16 @@
             <button class="pill-btn" id="proGenTurnBtn" style="flex:1;">🔄 5-Angle</button>
           </div>
           <div class="preset-row">
+            <button class="pill-btn" id="proGenHandBtn" style="flex:1;">✋ 6f Hands</button>
+            <button class="pill-btn" id="proGenBirdBtn" style="flex:1;">🕊 Bird Flap</button>
+            <button class="pill-btn" id="proGenCarBtn" style="flex:1;">🚗 Car+Wheels</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proGenGhostBtn" style="flex:1;">👻 4f Ghost</button>
+            <button class="pill-btn" id="proGenCowBtn" style="flex:1;">🐄 Cow Eat</button>
+            <button class="pill-btn" id="proAutoParentBtn" style="flex:1;">🔗 Auto Parent</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" data-act="talking" style="flex:1;">🗣 Talk Loop</button>
             <button class="pill-btn" data-act="breathing" style="flex:1;">🌬 Breathe</button>
             <button class="pill-btn" data-act="swing" style="flex:1;">⛏ Axe/Dig</button>
@@ -5563,20 +5599,45 @@
             <button class="pill-btn" data-act="swim" style="flex:1;">🌊 Float/Swim</button>
           </div>
           <div class="preset-row">
+            <button class="pill-btn" data-act="push" style="flex:1;">🤝 Push/Pull</button>
+            <button class="pill-btn" data-act="wheelspin" style="flex:1;">🛞 Wheel Spin</button>
             <button class="pill-btn" data-act="shadow" style="flex:1;">🌑 Drop Shadow</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" id="proRigBtn" style="flex:1;">🧍 Body Rig</button>
             <button class="pill-btn" id="proBgBtn" style="flex:1;">🏡 Story BG</button>
+            <button class="pill-btn" id="proHorrorBgBtn" style="flex:1;">🏚 Horror BG</button>
+            <button class="pill-btn" id="proScrollBgBtn" style="flex:1;">🏞 Scroll BG</button>
           </div>
         </div>
 
         <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
-          <div style="font-weight:700;font-size:11.5px;color:#f59e0b;">✨ Mask, Trace & VFX Layers</div>
+          <div style="font-weight:700;font-size:11.5px;color:#ec4899;">🎥 Camera Shots & Shake (1-Tap)</div>
+          <div class="preset-row">
+            <button class="pill-btn" data-camshot="zoomin" style="flex:1;">🔍 Zoom Focus</button>
+            <button class="pill-btn" data-camshot="pan" style="flex:1;">🎥 Pan L→R</button>
+            <button class="pill-btn" data-camshot="shake" style="flex:1;">📳 Cam Shake</button>
+            <button class="pill-btn" data-camshot="reset" style="flex:1;">🎯 Wide 1x</button>
+          </div>
+        </div>
+
+        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
+          <div style="font-weight:700;font-size:11.5px;color:#f59e0b;">✨ Trace, Mask & Horror VFX</div>
+          <div class="preset-row">
+            <button class="pill-btn" id="proTraceSetupBtn" style="flex:1;">📷 Trace Setup</button>
+            <button class="pill-btn" id="proMirrorDupBtn" style="flex:1;">🪞 Mirror Dup</button>
+            <button class="pill-btn" id="proTraceRefBtn" style="flex:1;">🖼 Dim 35%</button>
+          </div>
           <div class="preset-row">
             <button class="pill-btn" id="proMaskAboveBtn" style="flex:1;">🎭 Mask Above</button>
-            <button class="pill-btn" id="proTraceRefBtn" style="flex:1;">🖼 Trace 35%</button>
+            <button class="pill-btn" id="proTorchMaskBtn" style="flex:1;">🔦 Torch Light</button>
           </div>
           <div class="preset-row">
             <button class="pill-btn" data-vfx="rain" style="flex:1;">🌧 Rain</button>
+            <button class="pill-btn" data-vfx="lightning" style="flex:1;">⚡ Lightning</button>
+            <button class="pill-btn" data-vfx="fog" style="flex:1;">🌫 Fog</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" data-vfx="snow" style="flex:1;">❄ Sparkles</button>
             <button class="pill-btn" data-vfx="sunrise" style="flex:1;">🌅 Sunrise</button>
             <button class="pill-btn" data-vfx="night" style="flex:1;">🌙 Night</button>
@@ -5604,12 +5665,26 @@
       body.querySelector('#proGenMouthBtn').onclick = generateLipSyncMouthSymbol;
       body.querySelector('#proGenEyesBtn').onclick = generateEyesBlinkSymbol;
       body.querySelector('#proGenTurnBtn').onclick = generateTurntableSymbol;
+      body.querySelector('#proGenHandBtn').onclick = generateHandPosesSymbol;
+      body.querySelector('#proGenBirdBtn').onclick = generateFlyingBirdSymbol;
+      body.querySelector('#proGenCarBtn').onclick = generateCartoonCarSymbol;
+      body.querySelector('#proGenGhostBtn').onclick = generateGhostCharSymbol;
+      body.querySelector('#proGenCowBtn').onclick = generateCowAnimalSymbol;
+      body.querySelector('#proAutoParentBtn').onclick = autoParentSelectionToLast;
       body.querySelectorAll('[data-act]').forEach(btn => {
         btn.onclick = () => applyActionPreset(btn.dataset.act);
       });
       body.querySelector('#proRigBtn').onclick = createQuickCharacterRig;
       body.querySelector('#proBgBtn').onclick = createCartoonSceneBg;
+      body.querySelector('#proHorrorBgBtn').onclick = createHauntedNightBg;
+      body.querySelector('#proScrollBgBtn').onclick = applyScrollBgAction;
+      body.querySelectorAll('[data-camshot]').forEach(btn => {
+        btn.onclick = () => applyKahaniyaCameraShot(btn.dataset.camshot);
+      });
+      body.querySelector('#proTraceSetupBtn').onclick = setupPhotoTraceWorkflow;
+      body.querySelector('#proMirrorDupBtn').onclick = mirrorDuplicateSelection;
       body.querySelector('#proMaskAboveBtn').onclick = createMaskAboveActiveLayer;
+      body.querySelector('#proTorchMaskBtn').onclick = createTorchSpotlightMask;
       body.querySelector('#proTraceRefBtn').onclick = toggleLayerAsTraceReference;
       body.querySelectorAll('[data-vfx]').forEach(btn => {
         btn.onclick = () => addVfxPresetLayer(btn.dataset.vfx);
@@ -7154,7 +7229,104 @@
     renderTimeline(); renderStage(); updateInspector(); scheduleSave();
   }
 
-  function insertGeneratedSymbolToStage(sym) {
+  function setupPhotoTraceWorkflow() {
+    const layers = getActiveLayers();
+    let refLayer = getActiveLayer();
+    const refSpan = refLayer ? getSpanAt(refLayer, state.currentFrame) : null;
+    const hasArt = refLayer && refLayer.type === 'normal' && refSpan && refSpan.span.items.length > 0;
+    if (!hasArt) {
+      refLayer = layers.find(l => l.type === 'normal' && l.spans.some(s => s.items.some(it => it.type === 'bitmap')));
+    }
+    if (!refLayer) {
+      const traceCb = document.getElementById('hdImportAsTrace');
+      if (traceCb) traceCb.checked = true;
+      document.getElementById('importImageInput').click();
+      showToast('Pick a Photo/Sketch to set up 35% Trace Sheet!');
+      return;
+    }
+    if (!refLayer.isTraceRef) {
+      refLayer._prevTraceOpacity = refLayer.opacity ?? 1;
+      refLayer.isTraceRef = true;
+      refLayer.opacity = 0.35;
+      refLayer.locked = true;
+    }
+    const refIdx = layers.indexOf(refLayer);
+    const total = getTotalFrames();
+    const inkLayer = {
+      id: uid('lay'), name: 'Trace_Ink', type: 'normal', visible: true, locked: false, outline: false,
+      color: '#0ea5e9',
+      spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [] }]
+    };
+    const insertAt = refIdx >= 0 ? refIdx : 0;
+    layers.splice(insertAt, 0, inkLayer);
+    state.activeLayerIdx = insertAt;
+    state.selectedItemIds = [];
+    if (!state.snapObjects) {
+      state.snapObjects = true;
+      const snapEl = document.getElementById('btnSnapObjects');
+      if (snapEl) snapEl.classList.add('active');
+    }
+    setActiveTool('line');
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Locked "${refLayer.name}" (35%) & created Trace_Ink above! Use Line + Bend!`);
+  }
+
+  function mirrorDuplicateSelection() {
+    const layer = getActiveLayer();
+    if (!layer || layer.locked) { showToast('Unlock drawing layer first'); return; }
+    const info = getActiveSpanInfo(true);
+    if (!info) return;
+    const selItems = info.span.items.filter(it => state.selectedItemIds.includes(it.id));
+    if (!selItems.length) { showToast('Select an eye, ear, hand, or traced part first'); return; }
+    const clones = selItems.map(it => {
+      const c = deepClone(it);
+      c.id = uid(it.type === 'symbol' ? 'inst' : 'it');
+      c.scaleX = -(c.scaleX ?? 1);
+      const lb = getItemLocalBounds(c);
+      const w = Math.max(24, (lb.maxX - lb.minX) * Math.abs(c.scaleX || 1));
+      c.x = Math.round(c.x + Math.min(140, Math.max(48, w * 1.15)));
+      return c;
+    });
+    info.span.items.push(...clones);
+    state.selectedItemIds = clones.map(c => c.id);
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Mirrored & duplicated ${clones.length} part(s)!`);
+  }
+
+  function autoParentSelectionToLast() {
+    const layer = getActiveLayer();
+    if (!layer || layer.locked) { showToast('Select an unlocked layer with 2+ parts'); return; }
+    const info = getActiveSpanInfo(true);
+    if (!info) return;
+    const selected = info.span.items.filter(it => state.selectedItemIds.includes(it.id));
+    const list = selected.length >= 2 ? selected : info.span.items;
+    if (list.length < 2) { showToast('Select 2+ body parts (Head, Eyes, Arms, Body) first'); return; }
+
+    // Prefer largest item (usually Torso/Head) as parent root
+    let root = list[list.length - 1];
+    let bestArea = -1;
+    list.forEach(it => {
+      const b = getItemLocalBounds(it);
+      const area = Math.abs((b.maxX - b.minX) * (b.maxY - b.minY) * (it.scaleX ?? 1) * (it.scaleY ?? 1));
+      if (area > bestArea) { bestArea = area; root = it; }
+    });
+    const rootMatInv = getItemWorldMatrix(root, info.span.items).inverse();
+    let count = 0;
+    list.forEach(ch => {
+      if (ch.id === root.id) return;
+      const worldCenter = getItemWorldMatrix(ch, info.span.items).transformPoint(new DOMPoint(0, 0));
+      const rel = rootMatInv.transformPoint(worldCenter);
+      ch.parentId = root.id;
+      ch.x = Number(rel.x.toFixed(1));
+      ch.y = Number(rel.y.toFixed(1));
+      count++;
+    });
+    state.selectedItemIds = [root.id];
+    pushHistory(); renderStage(); updateInspector();
+    showToast(`Auto-Parented ${count} part(s) to ${root.name || root.type}! Drag Parent to move all!`);
+  }
+
+  function insertGeneratedSymbolToStage(sym, defaultMode = 'single') {
     state.project.symbols.push(sym);
     state.selectedLibSymbolId = sym.id;
     let ls = getActiveLayers();
@@ -7168,7 +7340,7 @@
     if (info) {
       const inst = {
         id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id,
-        playbackMode: 'single', firstFrame: 1,
+        playbackMode: defaultMode, firstFrame: 1,
         x: state.project.width / 2, y: state.project.height / 2,
         scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
         opacity: 1, pivotX: 0, pivotY: 0, parentId: null
@@ -7284,6 +7456,183 @@
       }]
     });
     showToast('Created 5-Angle Turnaround Symbol (Front, 3/4 L, Side, 3/4 R, Back)!');
+  }
+
+  function generateHandPosesSymbol() {
+    const basePalm = (rx = 22, ry = 20) => ({
+      id: uid('hp'), role: 'both', type: 'oval', x: 0, y: 10, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null,
+      fillType: 'linear', fill: '#fde0c4', fill2: '#f4a261', gradAngle: 90, stroke: '#0f172a', strokeWidth: 4, rx, ry
+    });
+    const mkFinger = (x, y, w, h, rot = 0) => ({
+      id: uid('hf'), role: 'both', type: 'rect', x, y, scaleX: 1, scaleY: 1, rotation: rot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null,
+      fillType: 'solid', fill: '#fde0c4', stroke: '#0f172a', strokeWidth: 3.5, w, h, rx: Math.max(3, Math.round(Math.min(w, h) * 0.45))
+    });
+    const poses = [
+      // F1: Rest
+      [basePalm(20, 21), mkFinger(-20, 8, 10, 22, -0.35), mkFinger(-10, -14, 9, 22, -0.1), mkFinger(0, -16, 9, 24, 0), mkFinger(10, -13, 9, 22, 0.1), mkFinger(19, -8, 8, 18, 0.2)],
+      // F2: Open Palm
+      [basePalm(23, 21), mkFinger(-26, 4, 10, 24, -0.65), mkFinger(-13, -18, 9, 28, -0.18), mkFinger(0, -21, 9, 30, 0), mkFinger(13, -18, 9, 27, 0.18), mkFinger(24, -10, 8, 22, 0.42)],
+      // F3: Fist
+      [basePalm(22, 18), mkFinger(-14, 6, 12, 14, 0.2), mkFinger(-6, 0, 11, 14, 0), mkFinger(4, 0, 11, 14, 0), mkFinger(14, 2, 10, 13, 0), mkFinger(2, 14, 26, 10, -0.15)],
+      // F4: Point Index
+      [basePalm(20, 19), mkFinger(-21, 6, 10, 20, -0.45), mkFinger(-7, -23, 10, 34, -0.04), mkFinger(6, 0, 11, 13, 0), mkFinger(15, 2, 10, 12, 0)],
+      // F5: Thumbs Up
+      [basePalm(21, 19), mkFinger(-6, -22, 11, 30, -0.15), mkFinger(12, -2, 18, 10, 0), mkFinger(13, 9, 18, 10, 0), mkFinger(12, 19, 16, 9, 0)],
+      // F6: Wave / Peace
+      [basePalm(22, 20), mkFinger(-24, 6, 10, 22, -0.55), mkFinger(-10, -22, 9, 32, -0.22), mkFinger(8, -22, 9, 32, 0.22), mkFinger(16, 4, 11, 12, 0.2)]
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Hand_Poses_6', kind: 'graphic', totalFrames: 6,
+      frameLabels: ['Rest', 'Open', 'Fist', 'Point', 'Thumb', 'Wave'],
+      layers: [{
+        id: uid('lay'), name: 'Hand_Frames', type: 'normal', visible: true, locked: false, outline: false,
+        spans: poses.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'single');
+    showToast('Created 6-Pose Hand & Finger Symbol (use Frame Picker to swap gestures)!');
+  }
+
+  function generateFlyingBirdSymbol() {
+    const mkBird = (wingY, wingRot, beakGap = 0, bobY = 0) => [
+      // Back Wing
+      { id: uid('bw1'), role: 'both', type: 'oval', x: -8, y: wingY - 4 + bobY, scaleX: 1, scaleY: 1, rotation: wingRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.92, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#0284c7', fill2: '#0369a1', gradAngle: 90, stroke: '#0f172a', strokeWidth: 3.5, rx: 30, ry: 12 },
+      // Tail feathers
+      { id: uid('btl'), role: 'both', type: 'rect', x: -34, y: 4 + bobY, scaleX: 1, scaleY: 1, rotation: -0.25, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0284c7', stroke: '#0f172a', strokeWidth: 3.5, w: 22, h: 12, rx: 4 },
+      // Bird Body
+      { id: uid('bbd'), role: 'both', type: 'oval', x: 0, y: bobY, scaleX: 1, scaleY: 1, rotation: -0.08, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#7dd3fc', fill2: '#0ea5e9', stroke: '#0f172a', strokeWidth: 4, rx: 28, ry: 18 },
+      // Head
+      { id: uid('bhd'), role: 'both', type: 'oval', x: 24, y: -12 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#bae6fd', fill2: '#0ea5e9', stroke: '#0f172a', strokeWidth: 4, rx: 16, ry: 15 },
+      // Eye
+      { id: uid('bey'), role: 'fill', type: 'oval', x: 30, y: -15 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 3.5, ry: 4 },
+      // Upper Beak
+      { id: uid('bb1'), role: 'both', type: 'rect', x: 43, y: -12 - beakGap + bobY, scaleX: 1, scaleY: 1, rotation: -beakGap * 0.05, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#f59e0b', stroke: '#0f172a', strokeWidth: 3, w: 16, h: 7, rx: 3 },
+      // Lower Beak
+      { id: uid('bb2'), role: 'both', type: 'rect', x: 41, y: -6 + beakGap + bobY, scaleX: 1, scaleY: 1, rotation: beakGap * 0.06, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#d97706', stroke: '#0f172a', strokeWidth: 3, w: 13, h: 6, rx: 3 },
+      // Front Wing
+      { id: uid('bw2'), role: 'both', type: 'oval', x: -2, y: wingY + bobY, scaleX: 1, scaleY: 1, rotation: wingRot * 1.15, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#bae6fd', fill2: '#0284c7', gradAngle: 90, stroke: '#0f172a', strokeWidth: 4, rx: 32, ry: 13 }
+    ];
+    const frames = [
+      mkBird(-24, -0.55, 0, -4),  // F1: Wing Up
+      mkBird(-4, -0.05, 0, 0),    // F2: Glide
+      mkBird(22, 0.58, 0, 5),     // F3: Wing Down
+      mkBird(-6, -0.1, 4, 0)      // F4: Talk Beak Open
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Flying_Bird_4', kind: 'graphic', totalFrames: 4,
+      frameLabels: ['Wing Up', 'Glide', 'Wing Dn', 'Talk'],
+      layers: [{
+        id: uid('lay'), name: 'Bird_Loop', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'loop');
+    showToast('Created Flying Bird Symbol (auto-flaps on playback + supports Lip-Sync on Talk beak)!');
+  }
+
+  function generateCartoonCarSymbol() {
+    const mkCar = (spokeRot, bounceY) => [
+      // Shadow
+      { id: uid('cs'), role: 'fill', type: 'oval', x: 0, y: 48, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.28, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 112, ry: 14 },
+      // Cabin Top
+      { id: uid('cc'), role: 'both', type: 'rect', x: -8, y: -22 + bounceY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#38bdf8', fill2: '#0284c7', gradAngle: 90, stroke: '#0f172a', strokeWidth: 5, w: 124, h: 52, rx: 22 },
+      // Windows
+      { id: uid('cw1'), role: 'both', type: 'rect', x: -32, y: -22 + bounceY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#e0f2fe', fill2: '#bae6fd', gradAngle: 90, stroke: '#0f172a', strokeWidth: 3.5, w: 46, h: 32, rx: 10 },
+      { id: uid('cw2'), role: 'both', type: 'rect', x: 20, y: -22 + bounceY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#e0f2fe', fill2: '#bae6fd', gradAngle: 90, stroke: '#0f172a', strokeWidth: 3.5, w: 46, h: 32, rx: 10 },
+      // Car Body
+      { id: uid('cb'), role: 'both', type: 'rect', x: 0, y: 12 + bounceY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#ef4444', fill2: '#b91c1c', gradAngle: 90, stroke: '#0f172a', strokeWidth: 5, w: 220, h: 52, rx: 20 },
+      // Headlight
+      { id: uid('chl'), role: 'both', type: 'oval', x: 104, y: 8 + bounceY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef08a', stroke: '#0f172a', strokeWidth: 3, rx: 8, ry: 9 },
+      // Wheels (Rear -62, Front +62)
+      ...[ -62, 62 ].flatMap((wx, wi) => [
+        { id: uid('ct' + wi), role: 'both', type: 'oval', x: wx, y: 36, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#1e293b', stroke: '#0f172a', strokeWidth: 5, rx: 24, ry: 24 },
+        { id: uid('cr' + wi), role: 'both', type: 'oval', x: wx, y: 36, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 3, rx: 12, ry: 12 },
+        { id: uid('csp' + wi), role: 'line', type: 'line', x: wx, y: 36, scaleX: 1, scaleY: 1, rotation: spokeRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#475569', strokeWidth: 3.5, x1: -10, y1: 0, x2: 10, y2: 0 }
+      ])
+    ];
+    const frames = [mkCar(0, 0), mkCar(1.05, -2), mkCar(2.1, 1)];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Cartoon_Car_3', kind: 'graphic', totalFrames: 3,
+      frameLabels: ['Spin 1', 'Spin 2', 'Spin 3'],
+      layers: [{
+        id: uid('lay'), name: 'Car_Drive_Loop', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'loop');
+    showToast('Created Cartoon Car + Spinning Wheels Symbol (add Motion Tween across stage)!');
+  }
+
+  function generateGhostCharSymbol() {
+    const mkGhost = (eyeCol, glowCol, mouthRy, bodyOp, floatY) => [
+      // Eerie Aura Outer Glow
+      { id: uid('ga'), role: 'fill', type: 'oval', x: 0, y: 12 + floatY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp * 0.25, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#a5f3fc', fill2: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 74, ry: 96 },
+      // Spectral Cloak Tail
+      { id: uid('gt1'), role: 'fill', type: 'oval', x: -24, y: 86 + floatY, scaleX: 1, scaleY: 1, rotation: -0.15, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp * 0.72, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#e0f2fe', fill2: '#38bdf8', gradAngle: 90, stroke: 'none', strokeWidth: 0, rx: 20, ry: 32 },
+      { id: uid('gt2'), role: 'fill', type: 'oval', x: 24, y: 86 + floatY, scaleX: 1, scaleY: 1, rotation: 0.15, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp * 0.72, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#e0f2fe', fill2: '#38bdf8', gradAngle: 90, stroke: 'none', strokeWidth: 0, rx: 20, ry: 32 },
+      // Main Ghost Body
+      { id: uid('gb'), role: 'both', type: 'oval', x: 0, y: 20 + floatY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#f0f9ff', fill2: '#bae6fd', stroke: '#38bdf8', strokeWidth: 3, rx: 50, ry: 72, glowBlur: 18, glowColor: glowCol },
+      // Ghost Head Hood
+      { id: uid('gh'), role: 'both', type: 'oval', x: 0, y: -38 + floatY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#ffffff', fill2: '#bae6fd', stroke: '#38bdf8', strokeWidth: 3, rx: 42, ry: 44 },
+      // Glowing Horror Eyes
+      { id: uid('ge1'), role: 'fill', type: 'oval', x: -15, y: -42 + floatY, scaleX: 1, scaleY: 1, rotation: -0.1, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: eyeCol, stroke: 'none', strokeWidth: 0, rx: 8, ry: 6, glowBlur: 14, glowColor: eyeCol },
+      { id: uid('ge2'), role: 'fill', type: 'oval', x: 15, y: -42 + floatY, scaleX: 1, scaleY: 1, rotation: 0.1, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: eyeCol, stroke: 'none', strokeWidth: 0, rx: 8, ry: 6, glowBlur: 14, glowColor: eyeCol },
+      // Eerie Mouth
+      { id: uid('gm'), role: 'fill', type: 'oval', x: 0, y: -16 + floatY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: bodyOp, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#020617', stroke: 'none', strokeWidth: 0, rx: 12, ry: mouthRy }
+    ];
+    const frames = [
+      mkGhost('#06b6d4', '#38bdf8', 5, 0.85, 0),    // F1: Stare
+      mkGhost('#ef4444', '#dc2626', 8, 0.92, -6),   // F2: Red Eyes
+      mkGhost('#ef4444', '#dc2626', 20, 0.95, -10), // F3: Scream
+      mkGhost('#7dd3fc', '#0284c7', 7, 0.35, -16)   // F4: Fade Out
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Ghost_Char_4', kind: 'graphic', totalFrames: 4,
+      frameLabels: ['Stare', 'Red Eye', 'Scream', 'Fade'],
+      layers: [{
+        id: uid('lay'), name: 'Ghost_States', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'single');
+    showToast('Created 4-Pose Spooky Ghost Symbol (Stare, Red Eyes, Scream, Fade)!');
+  }
+
+  function generateCowAnimalSymbol() {
+    const mkCow = (headY, headRot, jawOff, tailRot) => [
+      // Ground Grass Patch
+      { id: uid('cgr'), role: 'fill', type: 'oval', x: 56, y: 78, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#4ade80', fill2: '#15803d', gradAngle: 90, stroke: 'none', strokeWidth: 0, rx: 46, ry: 12 },
+      // Far Legs (shaded)
+      { id: uid('clb'), role: 'both', type: 'rect', x: -34, y: 46, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#cbd5e1', stroke: '#0f172a', strokeWidth: 3.5, w: 14, h: 48, rx: 5 },
+      { id: uid('clf'), role: 'both', type: 'rect', x: 28, y: 46, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#cbd5e1', stroke: '#0f172a', strokeWidth: 3.5, w: 14, h: 48, rx: 5 },
+      // Tail + Tuft
+      { id: uid('ctl'), role: 'line', type: 'line', x: -58, y: 2, scaleX: 1, scaleY: 1, rotation: tailRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#0f172a', strokeWidth: 4, x1: 0, y1: 0, x2: -18, y2: 34 },
+      // Body & Udders & Spots
+      { id: uid('cud'), role: 'both', type: 'oval', x: -16, y: 32, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fda4af', stroke: '#0f172a', strokeWidth: 3, rx: 16, ry: 11 },
+      { id: uid('cbd'), role: 'both', type: 'oval', x: -6, y: 6, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#ffffff', fill2: '#e2e8f0', gradAngle: 90, stroke: '#0f172a', strokeWidth: 4.5, rx: 58, ry: 34 },
+      { id: uid('csp1'), role: 'fill', type: 'oval', x: -24, y: -4, scaleX: 1, scaleY: 1, rotation: 0.2, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#1e293b', stroke: 'none', strokeWidth: 0, rx: 18, ry: 13 },
+      { id: uid('csp2'), role: 'fill', type: 'oval', x: 10, y: 6, scaleX: 1, scaleY: 1, rotation: -0.2, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#1e293b', stroke: 'none', strokeWidth: 0, rx: 15, ry: 11 },
+      // Near Legs
+      { id: uid('cl1'), role: 'both', type: 'rect', x: -46, y: 48, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 4, w: 15, h: 48, rx: 5 },
+      { id: uid('cl2'), role: 'both', type: 'rect', x: 16, y: 48, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 4, w: 15, h: 48, rx: 5 },
+      // Articulated Head + Horns + Ear + Chewing Muzzle
+      { id: uid('chn1'), role: 'both', type: 'rect', x: 46, y: headY - 26, scaleX: 1, scaleY: 1, rotation: -0.35, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef3c7', stroke: '#0f172a', strokeWidth: 3, w: 8, h: 18, rx: 4 },
+      { id: uid('cher'), role: 'both', type: 'oval', x: 38, y: headY - 12, scaleX: 1, scaleY: 1, rotation: -0.35, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 3, rx: 12, ry: 6 },
+      { id: uid('chd'), role: 'both', type: 'oval', x: 58, y: headY, scaleX: 1, scaleY: 1, rotation: headRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 4, rx: 24, ry: 18 },
+      { id: uid('cmz'), role: 'both', type: 'oval', x: 68, y: headY + 12 + jawOff, scaleX: 1, scaleY: 1, rotation: headRot * 0.8, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fecdd3', stroke: '#0f172a', strokeWidth: 3.5, rx: 15, ry: 10 },
+      { id: uid('cey'), role: 'fill', type: 'oval', x: 62, y: headY - 6, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 4, ry: 4.5 }
+    ];
+    const frames = [
+      mkCow(-8, 0.15, 0, -0.15),   // F1: Stand
+      mkCow(24, 0.65, 0, 0.15),    // F2: Bend Neck to Grass
+      mkCow(34, 0.82, 4, -0.22),   // F3: Chew Down
+      mkCow(32, 0.78, -2, 0.28)    // F4: Tail Wag + Chew Up
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Cow_Eating_4', kind: 'graphic', totalFrames: 4,
+      frameLabels: ['Stand', 'Bend', 'Chew', 'Tail Wag'],
+      layers: [{
+        id: uid('lay'), name: 'Cow_Loop', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'loop');
+    showToast('Created Cow Grazing/Eating Symbol (auto-loops Stand → Bend → Chew → Tail Wag)!');
   }
 
   // ===== PRO MASTER PANEL ENGINES (Blink Inserter, Gap Manager, Auto Sync, Action & VFX Presets) =====
@@ -7492,6 +7841,25 @@
       return;
     }
 
+    if (preset === 'wheelspin') {
+      const startF = clamp(state.currentFrame, 1, Math.max(1, total - 1));
+      const endF = total;
+      const turns = Math.max(2, Math.round((endF - startF + 1) / Math.max(8, fps * 0.8)));
+      splitSpanAt(layer, startF, false);
+      splitSpanAt(layer, endF, false);
+      const sp0 = getSpanAt(layer, startF);
+      const sp1 = getSpanAt(layer, endF);
+      if (sp0) { sp0.span.tweenType = 'classic'; sp0.span.ease = 'linear'; }
+      const endInst = sp1 && sp1.span.items.find(x => x.id === base.id);
+      if (endInst) {
+        endInst.rotation = Number(((base.rotation || 0) + turns * Math.PI * 2).toFixed(3));
+        sp1.span.tweenType = 'none';
+      }
+      pushHistory(); renderTimeline(); renderStage(); updateInspector();
+      showToast(`Applied ${turns}× 360° Wheel Spin (F${startF}–F${endF})!`);
+      return;
+    }
+
     const stepMap = {
       talking: Math.max(4, Math.round(fps * 0.2)),
       breathing: Math.max(8, Math.round(fps * 0.6)),
@@ -7500,17 +7868,20 @@
       laugh: Math.max(3, Math.round(fps * 0.14)),
       cry: Math.max(4, Math.round(fps * 0.22)),
       walk: Math.max(6, Math.round(fps * 0.26)),
-      run: Math.max(4, Math.round(fps * 0.16))
+      run: Math.max(4, Math.round(fps * 0.16)),
+      push: Math.max(6, Math.round(fps * 0.25))
     };
     const step = stepMap[preset] || 6;
+    const actionEndF = (total > 1200) ? Math.min(total, clamp(state.currentFrame, 1, total) + Math.round(fps * 12)) : total;
+    const actionStartF = (total > 1200) ? clamp(state.currentFrame, 1, Math.max(1, total - step)) : 1;
     let phase = 0;
     const walkSpanX = Math.max(120, Math.round(state.project.width * 0.32));
-    for (let f = 1; f <= total; f += step) {
+    for (let f = actionStartF; f <= actionEndF; f += step) {
       splitSpanAt(layer, f, false);
       const info = getSpanAt(layer, f);
       const inst = info && info.span.items.find(x => x.id === base.id);
       if (inst) {
-        const prog = (f - 1) / Math.max(1, total - 1);
+        const prog = (f - actionStartF) / Math.max(1, actionEndF - actionStartF);
         if (preset === 'talking') {
           const p = phase % 4;
           inst.y = Math.round(base.y + (p === 1 ? -6 : p === 3 ? -3 : 0));
@@ -7556,15 +7927,22 @@
           inst.y = Math.round(base.y + (up ? -22 : 2));
           inst.rotation = Number(((base.rotation || 0) + 0.14 + (up ? -0.05 : 0.05)).toFixed(3));
           info.span.ease = 'overshoot';
+        } else if (preset === 'push') {
+          const shove = phase % 2 === 1;
+          inst.x = Math.round(base.x + prog * Math.round(walkSpanX * 0.72));
+          inst.y = Math.round(base.y + (shove ? 6 : -2));
+          inst.rotation = Number(((base.rotation || 0) + (shove ? 0.18 : 0.06)).toFixed(3));
+          inst.skewX = Number(((base.skewX || 0) + (shove ? 0.12 : 0.03)).toFixed(3));
+          info.span.ease = shove ? 'easeOut' : 'easeIn';
         }
-        info.span.tweenType = f + step <= total ? 'classic' : 'none';
+        info.span.tweenType = f + step <= actionEndF ? 'classic' : 'none';
       }
       phase++;
     }
 
     if (preset === 'cry') {
       const tearSpans = [];
-      for (let f = 1; f <= total; f += 2) {
+      for (let f = actionStartF; f <= actionEndF; f += 2) {
         const drop1 = ((f * 9) % 58);
         const drop2 = (((f + 3) * 9) % 58);
         tearSpans.push({
@@ -7611,9 +7989,204 @@
         { id: uid('bsn'), role: 'fill', type: 'oval', x: W * 0.84, y: H * 0.2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fef08a', fill2: '#f59e0b', stroke: 'none', strokeWidth: 0, rx: Math.round(H * 0.09), ry: Math.round(H * 0.09) }
       ])
     ];
-    layers.push(...bgLayers);
+    const clean = layers.filter(l => !/^BG_(Clouds_Hut|Hills_Ground|Sky_Sun|Haunted_Haveli|Horror_Ground|Horror_Sky)$/.test(l.name));
+    clean.forEach(l => { if (l.name === 'Stage Floor') l.visible = false; });
+    clean.push(...bgLayers);
+    layers.splice(0, layers.length, ...clean);
     pushHistory(); renderTimeline(); renderStage(); updateInspector();
     showToast('Added editable Cartoon Scene Background layers!');
+  }
+
+  function createHauntedNightBg() {
+    const layers = getActiveLayers();
+    const total = getTotalFrames();
+    const W = state.project.width, H = state.project.height;
+    const mkLayer = (name, color, items) => ({
+      id: uid('lay'), name, type: 'normal', visible: true, locked: false, outline: false, color,
+      spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items }]
+    });
+    const horrorLayers = [
+      mkLayer('BG_Haunted_Haveli', '#6366f1', [
+        // Creepy Haveli Silhouette + Glowing Yellow Windows
+        { id: uid('hh1'), role: 'both', type: 'rect', x: W * 0.76, y: H * 0.56, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#1e1b4b', fill2: '#020617', gradAngle: 90, stroke: '#0f172a', strokeWidth: 3, w: W * 0.19, h: H * 0.34, rx: 4 },
+        { id: uid('hh2'), role: 'fill', type: 'rect', x: W * 0.76, y: H * 0.37, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#020617', stroke: 'none', strokeWidth: 0, w: W * 0.11, h: H * 0.12, rx: 14 },
+        { id: uid('hw1'), role: 'fill', type: 'rect', x: W * 0.71, y: H * 0.53, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#facc15', stroke: '#0f172a', strokeWidth: 2, w: W * 0.032, h: H * 0.055, rx: 3, glowBlur: 16, glowColor: '#facc15' },
+        { id: uid('hw2'), role: 'fill', type: 'rect', x: W * 0.81, y: H * 0.53, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#f59e0b', stroke: '#0f172a', strokeWidth: 2, w: W * 0.032, h: H * 0.055, rx: 3, glowBlur: 14, glowColor: '#f59e0b' },
+        // Crooked Spooky Dead Tree
+        { id: uid('ht1'), role: 'fill', type: 'rect', x: W * 0.17, y: H * 0.54, scaleX: 1, scaleY: 1, rotation: -0.06, skewX: 0.08, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#020617', stroke: 'none', strokeWidth: 0, w: W * 0.032, h: H * 0.34, rx: 6 },
+        { id: uid('hb1'), role: 'line', type: 'line', x: W * 0.16, y: H * 0.42, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#020617', strokeWidth: 7, x1: 0, y1: 0, x2: -65, y2: -55 },
+        { id: uid('hb2'), role: 'line', type: 'line', x: W * 0.18, y: H * 0.45, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#020617', strokeWidth: 6, x1: 0, y1: 0, x2: 72, y2: -48 }
+      ]),
+      mkLayer('BG_Horror_Ground', '#1e293b', [
+        { id: uid('nhg'), role: 'fill', type: 'oval', x: W * 0.5, y: H * 0.72, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#1e293b', fill2: '#0f172a', gradAngle: 90, stroke: 'none', strokeWidth: 0, rx: W * 0.72, ry: H * 0.22 },
+        { id: uid('ngr'), role: 'fill', type: 'rect', x: W / 2, y: H * 0.84, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#0f172a', fill2: '#020617', gradAngle: 90, stroke: 'none', strokeWidth: 0, w: W, h: H * 0.34, rx: 0 }
+      ]),
+      mkLayer('BG_Horror_Sky', '#020617', [
+        { id: uid('nhk'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#020617', fill2: '#1e1b4b', gradAngle: 90, stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 },
+        { id: uid('nmn'), role: 'fill', type: 'oval', x: W * 0.32, y: H * 0.22, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.95, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fef9c3', fill2: '#94a3b8', stroke: 'none', strokeWidth: 0, rx: Math.round(H * 0.1), ry: Math.round(H * 0.1), glowBlur: 32, glowColor: '#cbd5e1' }
+      ])
+    ];
+    const clean = layers.filter(l => !/^BG_(Clouds_Hut|Hills_Ground|Sky_Sun|Haunted_Haveli|Horror_Ground|Horror_Sky)$/.test(l.name));
+    clean.forEach(l => { if (l.name === 'Stage Floor') l.visible = false; });
+    clean.push(...horrorLayers);
+    layers.splice(0, layers.length, ...clean);
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast('Added Haunted Night & Haveli Horror BG layers!');
+  }
+
+  function createTorchSpotlightMask() {
+    const layers = getActiveLayers();
+    const total = getTotalFrames();
+    const W = state.project.width, H = state.project.height;
+    const sel = getPrimarySelected();
+    const cx = sel.item ? sel.item.x : W / 2;
+    const cy = sel.item ? sel.item.y : H / 2;
+    const torch = {
+      id: uid('lay'), name: 'VFX_Torch_Focus', type: 'normal', visible: true, locked: false, outline: false,
+      blendMode: 'multiply', opacity: 1, color: '#f59e0b',
+      spans: [{
+        id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear',
+        items: [
+          { id: uid('tm1'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.72, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fffbeb', fill2: '#020617', stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 },
+          { id: uid('tm2'), role: 'fill', type: 'oval', x: cx, y: cy, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.35, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fef08a', fill2: '#1e1b4b', stroke: 'none', strokeWidth: 0, rx: Math.round(H * 0.32), ry: Math.round(H * 0.32) }
+        ]
+      }]
+    };
+    layers.unshift(torch);
+    state.activeLayerIdx = 0;
+    pushHistory(); renderTimeline(); renderStage();
+    showToast('Added Torch Spotlight Darkness layer (move glow oval to light focus)!');
+  }
+
+  function applyScrollBgAction() {
+    const layers = getActiveLayers();
+    const total = Math.max(2, getTotalFrames());
+    const W = state.project.width;
+    const startF = clamp(state.currentFrame, 1, Math.max(1, total - 1));
+    const endF = total;
+
+    // Prefer Story/Horror BG layers (fast foreground vs parallax slow hills) or fallback to selected object
+    const bgTargets = layers.filter(l => !l.locked && /^BG_(Clouds|Haunted|Hills|Horror_Ground)/i.test(l.name));
+    if (bgTargets.length) {
+      bgTargets.forEach(l => {
+        const isHills = /(Hills|Horror_Ground)/i.test(l.name);
+        const shift = isHills ? -Math.round(W * 0.22) : -Math.round(W * 0.55);
+        splitSpanAt(l, startF, false);
+        splitSpanAt(l, endF, false);
+        const sp0 = getSpanAt(l, startF);
+        const sp1 = getSpanAt(l, endF);
+        if (isHills && sp0) {
+          sp0.span.items.forEach(it => {
+            if (it.type === 'rect' && it.w <= W * 1.1) { it.w = Math.round(W * 1.8); it.x = Math.round(W * 0.72); }
+            if (it.type === 'oval' && it.rx && it.rx <= W * 0.8) { it.rx = Math.round(W * 1.0); }
+          });
+        }
+        if (sp0) { sp0.span.tweenType = 'classic'; sp0.span.ease = 'linear'; }
+        if (sp1) {
+          sp1.span.items.forEach(it => {
+            if (it.type === 'rect' && it.w <= W * 1.1 && isHills) { it.w = Math.round(W * 1.8); it.x = Math.round(W * 0.72); }
+            if (it.type === 'oval' && it.rx && it.rx <= W * 0.8 && isHills) { it.rx = Math.round(W * 1.0); }
+            it.x = Math.round((it.x || 0) + shift);
+          });
+          sp1.span.tweenType = 'none';
+        }
+      });
+      pushHistory(); renderTimeline(); renderStage(); updateInspector();
+      showToast(`Parallax Scrolling BG applied (F${startF}–F${endF})!`);
+      return;
+    }
+
+    const sel = getPrimarySelected();
+    const layer = getActiveLayer();
+    if (!sel.item || !layer || layer.locked) { showToast('Add Story/Horror BG first or select a Background object'); return; }
+    const baseId = sel.item.id;
+    splitSpanAt(layer, startF, false);
+    splitSpanAt(layer, endF, false);
+    const sp0 = getSpanAt(layer, startF);
+    const sp1 = getSpanAt(layer, endF);
+    if (sp0) { sp0.span.tweenType = 'classic'; sp0.span.ease = 'linear'; }
+    const endIt = sp1 && sp1.span.items.find(x => x.id === baseId);
+    if (endIt) {
+      endIt.x = Math.round(endIt.x - W * 0.48);
+      sp1.span.tweenType = 'none';
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Scrolled "${layer.name}" across stage (F${startF}–F${endF})!`);
+  }
+
+  function applyKahaniyaCameraShot(shot) {
+    let layers = getActiveLayers();
+    const total = Math.max(2, getTotalFrames());
+    const fps = state.project.fps || 24;
+    const W = state.project.width, H = state.project.height;
+    let camLayer = layers.find(l => l.type === 'camera');
+    if (!camLayer) {
+      const selSnap = [...state.selectedItemIds];
+      const activeSnap = state.activeLayerIdx;
+      addLayerOfType('camera');
+      layers = getActiveLayers();
+      camLayer = layers.find(l => l.type === 'camera');
+      state.selectedItemIds = selSnap;
+      if (activeSnap + 1 < layers.length) state.activeLayerIdx = activeSnap + 1;
+    }
+    if (!camLayer) return;
+
+    const sel = getPrimarySelected();
+    const targetX = sel.item ? sel.item.x : W / 2;
+    const targetY = sel.item ? sel.item.y : H / 2;
+    const startF = clamp(state.currentFrame, 1, Math.max(1, total - 1));
+
+    if (shot === 'shake') {
+      const shakeDur = Math.min(total - startF, 14);
+      const endS = startF + Math.max(2, shakeDur);
+      const spStart = getSpanAt(camLayer, startF);
+      const originCam = (spStart && spStart.span.cam) ? deepClone(spStart.span.cam) : { x: W / 2, y: H / 2, zoom: 1, rotation: 0 };
+      const offsets = [[-18, 12, 0.025], [20, -14, -0.025], [-14, -10, 0.018], [14, 10, -0.015], [-8, 6, 0.01], [6, -4, -0.008], [0, 0, 0]];
+      for (let i = 0; i < offsets.length; i++) {
+        const f = Math.min(total, startF + i * 2);
+        splitSpanAt(camLayer, f, false);
+        const info = getSpanAt(camLayer, f);
+        if (info) {
+          const [dx, dy, dr] = offsets[i];
+          info.span.cam = {
+            x: Math.round(originCam.x + dx),
+            y: Math.round(originCam.y + dy),
+            zoom: originCam.zoom || 1,
+            rotation: Number(((originCam.rotation || 0) + dr).toFixed(3))
+          };
+          info.span.tweenType = i < offsets.length - 1 ? 'classic' : 'none';
+          info.span.ease = 'linear';
+        }
+        if (f >= total) break;
+      }
+      pushHistory(); renderTimeline(); renderStage(); updateInspector();
+      showToast(`Camera Shake applied at F${startF}–F${endS}!`);
+      return;
+    }
+
+    const endF = Math.min(total, startF + Math.max(12, Math.round(fps * 1.5)));
+    splitSpanAt(camLayer, startF, false);
+    splitSpanAt(camLayer, endF, false);
+    const sp0 = getSpanAt(camLayer, startF);
+    const sp1 = getSpanAt(camLayer, endF);
+    const baseCam = (sp0 && sp0.span.cam) ? deepClone(sp0.span.cam) : { x: W / 2, y: H / 2, zoom: 1, rotation: 0 };
+
+    if (sp0) {
+      sp0.span.cam = shot === 'pan' ? { x: Math.round(W * 0.36), y: H / 2, zoom: 1.35, rotation: 0 } : baseCam;
+      sp0.span.tweenType = 'classic';
+      sp0.span.ease = 'easeInOut';
+    }
+    if (sp1) {
+      sp1.span.cam = shot === 'zoomin'
+        ? { x: Math.round(targetX), y: Math.round(targetY), zoom: 1.65, rotation: 0 }
+        : shot === 'pan'
+          ? { x: Math.round(W * 0.64), y: H / 2, zoom: 1.35, rotation: 0 }
+          : { x: W / 2, y: H / 2, zoom: 1, rotation: 0 };
+      sp1.span.tweenType = 'none';
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    const labels = { zoomin: 'Camera Zoom-In Focus', pan: 'Camera Pan L → R', reset: 'Camera Wide 1x Reset' };
+    showToast(`${labels[shot] || 'Camera Shot'} (F${startF}–F${endF})!`);
   }
 
   function addVfxPresetLayer(vfxType) {
@@ -7664,10 +8237,60 @@
       return;
     }
 
+    if (vfxType === 'fog') {
+      const mkMist = (dx) => [
+        { id: uid('fg1'), role: 'fill', type: 'oval', x: Math.round(W * 0.25 + dx), y: H * 0.78, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.26, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#e2e8f0', fill2: '#475569', stroke: 'none', strokeWidth: 0, rx: Math.round(W * 0.34), ry: Math.round(H * 0.14) },
+        { id: uid('fg2'), role: 'fill', type: 'oval', x: Math.round(W * 0.75 + dx * 0.7), y: H * 0.84, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.22, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#cbd5e1', fill2: '#334155', stroke: 'none', strokeWidth: 0, rx: Math.round(W * 0.38), ry: Math.round(H * 0.15) }
+      ];
+      const spans = [{ id: uid('sp'), startFrame: 1, endFrame: Math.max(2, total), tweenType: 'classic', ease: 'linear', items: mkMist(0) }];
+      if (total >= 2) {
+        spans[0].endFrame = Math.max(1, total - 1);
+        spans.push({ id: uid('sp'), startFrame: total, endFrame: total, tweenType: 'none', ease: 'linear', items: mkMist(-Math.round(W * 0.22)) });
+      }
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_SpookyFog', type: 'normal', visible: true, locked: false, outline: false,
+        color: '#94a3b8', spans
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast('Added drifting Horror Fog / Mist VFX layer!');
+      return;
+    }
+
+    if (vfxType === 'lightning') {
+      const strikeAt = clamp(state.currentFrame, 1, Math.max(1, total - 2));
+      const spans = [];
+      if (strikeAt > 1) spans.push({ id: uid('sp'), startFrame: 1, endFrame: strikeAt - 1, tweenType: 'none', ease: 'linear', items: [] });
+      const boltItems = [
+        { id: uid('lf1'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.42, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#e0f2fe', stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 },
+        { id: uid('lb1'), role: 'line', type: 'line', x: W * 0.62, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.96, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#ffffff', strokeWidth: 7, x1: 0, y1: 0, x2: -48, y2: H * 0.28, glowBlur: 22, glowColor: '#38bdf8' },
+        { id: uid('lb2'), role: 'line', type: 'line', x: W * 0.62 - 48, y: H * 0.28, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.96, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#e0f2fe', strokeWidth: 5, x1: 0, y1: 0, x2: 34, y2: H * 0.22, glowBlur: 18, glowColor: '#38bdf8' },
+        { id: uid('lb3'), role: 'line', type: 'line', x: W * 0.62 - 14, y: H * 0.5, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.92, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#ffffff', strokeWidth: 4, x1: 0, y1: 0, x2: -42, y2: H * 0.26, glowBlur: 14, glowColor: '#7dd3fc' }
+      ];
+      spans.push({ id: uid('sp'), startFrame: strikeAt, endFrame: Math.min(total, strikeAt + 1), tweenType: 'none', ease: 'linear', items: boltItems });
+      if (strikeAt + 2 <= total) {
+        spans.push({ id: uid('sp'), startFrame: strikeAt + 2, endFrame: strikeAt + 2, tweenType: 'none', ease: 'linear', items: [{ id: uid('lf2'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.22, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#bae6fd', stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 }] });
+      }
+      if (strikeAt + 3 <= total) {
+        spans.push({ id: uid('sp'), startFrame: strikeAt + 3, endFrame: total, tweenType: 'none', ease: 'linear', items: [] });
+      }
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_Lightning', type: 'normal', visible: true, locked: false, outline: false,
+        color: '#38bdf8', spans
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast(`Added Thunder Lightning strike at F${strikeAt}!`);
+      return;
+    }
+
     const step = 2;
     const isRain = vfxType === 'rain';
+    const startV = clamp(state.currentFrame, 1, total);
+    const endV = Math.min(total, startV + 480);
     const spans = [];
-    for (let f = 1; f <= total; f += step) {
+    if (startV > 1) spans.push({ id: uid('sp'), startFrame: 1, endFrame: startV - 1, tweenType: 'none', ease: 'linear', items: [] });
+    for (let f = startV; f <= endV; f += step) {
       const items = [];
       const count = isRain ? 22 : 18;
       for (let k = 0; k < count; k++) {
@@ -7682,6 +8305,7 @@
       }
       spans.push({ id: uid('sp'), startFrame: f, endFrame: Math.min(total, f + step - 1), tweenType: 'none', ease: 'linear', items });
     }
+    if (endV < total) spans.push({ id: uid('sp'), startFrame: endV + 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [] });
     layers.unshift({
       id: uid('lay'), name: isRain ? 'VFX_Rain' : 'VFX_Sparkles', type: 'normal', visible: true, locked: false, outline: false,
       color: isRain ? '#38bdf8' : '#facc15', spans
@@ -8322,14 +8946,21 @@
     closeModal('hdImportModal');
 
     if (newSelectedIds.length) {
+      const asTraceEl = document.getElementById('hdImportAsTrace');
+      const importAsTrace = !!(asTraceEl && asTraceEl.checked);
+      if (asTraceEl) asTraceEl.checked = false;
       state.selectedItemIds = separateLayers ? [newSelectedIds[newSelectedIds.length - 1]] : newSelectedIds;
-      setActiveTool('select');
-      pushHistory();
-      renderTimeline();
-      renderStage();
-      updateInspector();
-      const firstDim = importedSummary[0] || '';
-      showToast(newSelectedIds.length === 1 ? `Imported HD ${firstDim}` : `Imported ${newSelectedIds.length} HD parts (${firstDim}...)`);
+      if (importAsTrace) {
+        setupPhotoTraceWorkflow();
+      } else {
+        setActiveTool('select');
+        pushHistory();
+        renderTimeline();
+        renderStage();
+        updateInspector();
+        const firstDim = importedSummary[0] || '';
+        showToast(newSelectedIds.length === 1 ? `Imported HD ${firstDim}` : `Imported ${newSelectedIds.length} HD parts (${firstDim}...)`);
+      }
     } else {
       showToast('No images were imported');
     }
