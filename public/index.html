@@ -526,15 +526,22 @@
     <button class="menu-item-btn" id="menuExport"><span>Export Movie / GIF / PNG...</span><span>📤</span></button>
     <input type="file" id="importImageInput" accept="image/*" style="display:none;" />
     <div class="menu-sec-lbl">View & Workspace</div>
-    <button class="menu-item-btn" id="menuToggleRulers"><span>Rulers & Drag Cyan Guides</span><span id="lblRulersState">ON</span></button>
-    <button class="menu-item-btn" id="menuToggleGuides"><span>Show Guides</span><span id="lblGuidesState">ON</span></button>
+    <button class="menu-item-btn" id="menuToggleRulers"><span>Rulers & Drag Cyan Guides</span><span id="lblRulersState">OFF</span></button>
+    <button class="menu-item-btn" id="menuToggleGuides"><span>Show Guides</span><span id="lblGuidesState">OFF</span></button>
     <button class="menu-item-btn" id="menuClearGuides"><span>Clear All Guides</span><span>✕</span></button>
     <button class="menu-item-btn" id="menuToggleTwoCol"><span>Classic 2-Column Tools</span><span id="lblTwoColState">OFF</span></button>
     <button class="menu-item-btn" id="menuToggleEditMult"><span>Edit Multiple Frames</span><span id="lblEditMultState">OFF</span></button>
     <div class="menu-sec-lbl">Modify</div>
+    <button class="menu-item-btn" id="menuDistributeLayers"><span>Distribute to Layers</span><span>🗂</span></button>
     <button class="menu-item-btn" id="menuFlipH"><span>Transform › Flip Horizontal</span><span>↔</span></button>
     <button class="menu-item-btn" id="menuFlipV"><span>Transform › Flip Vertical</span><span>↕</span></button>
     <button class="menu-item-btn" id="menuSelectAll"><span>Edit › Select All</span><span>Ctrl+A</span></button>
+    <div class="menu-sec-lbl">Auto Tools (Cartoon Pro)</div>
+    <button class="menu-item-btn" id="menuQuickCharRig"><span>Create Character Rig Layers</span><span>🧍</span></button>
+    <button class="menu-item-btn" id="menuAutoLipSync"><span>Auto Lip-Sync (Audio → Symbol)</span><span>👄</span></button>
+    <button class="menu-item-btn" id="menuAutoBlink"><span>Auto Eye-Blink Loop</span><span>👁</span></button>
+    <button class="menu-item-btn" id="menuWalkBounce"><span>Apply Walk Bounce Loop</span><span>🚶</span></button>
+    <button class="menu-item-btn" id="menuSpinLoop"><span>Apply Wheel / Spin Loop</span><span>🔄</span></button>
   </div>
 
   <!-- MIDDLE WORKSPACE -->
@@ -571,10 +578,11 @@
       <canvas id="stageCanvas"></canvas>
       <canvas id="overlayCanvas"></canvas>
 
-      <div class="stage-hud-left" style="top:22px; left:22px;">
-        <div class="hud-pill">
+      <div class="stage-hud-left" id="stageHudLeft" style="top:6px; left:6px;">
+        <div class="hud-pill" style="gap:6px;">
           <span class="save-dot" id="saveDot"></span>
           <span id="stageStatusText">1280×720</span>
+          <button id="btnSceneSwitcher" style="background:rgba(255,255,255,0.08); color:var(--text); border-radius:4px; padding:1px 6px; font-size:10px; font-weight:700;" title="Manage Story Scenes">Scene 1 ▾</button>
         </div>
         <div class="breadcrumb-bar" id="breadcrumbBar">
           <span id="breadcrumbText">Scene 1</span>
@@ -582,9 +590,9 @@
         </div>
       </div>
 
-      <div class="stage-hud-right" style="top:22px;">
+      <div class="stage-hud-right" id="stageHudRight" style="top:6px;">
         <button id="btnClipStage" class="hud-btn" title="Clip Content Outside Stage">Clip</button>
-        <button id="btnRulersHud" class="hud-btn active" title="Toggle Rulers & Guides">Rul</button>
+        <button id="btnRulersHud" class="hud-btn" title="Toggle Rulers & Guides">Rul</button>
         <button id="btnGrid" class="hud-btn" title="Toggle Grid">Grid</button>
         <button id="btnCenterStage" class="hud-btn" title="Center Stage">⌖</button>
         <button id="btnResetRot" class="hud-btn" title="Reset View Rotation" style="display:none;">0°</button>
@@ -602,6 +610,7 @@
         <button class="sel-btn primary" id="btnMakeSymbol" title="Convert to Symbol (F8)">Sym (F8)</button>
         <button class="sel-btn" id="btnEditSymbol" style="display:none;">Edit Sym</button>
         <button class="sel-btn" id="btnBreakApart" style="display:none;">Break</button>
+        <button class="sel-btn" id="btnObjDistribute" title="Distribute Selected to Separate Layers">Dist</button>
         <button class="sel-btn" id="btnObjDup">Dup</button>
         <button class="sel-btn" id="btnObjFront">Front</button>
         <button class="sel-btn" id="btnObjBack">Back</button>
@@ -756,6 +765,10 @@
     </div>
     <div class="modal-body">
       <div style="font-size:11px; color:var(--text-muted);">Tap a frame inside this Graphic Symbol to set First Frame (great for lip-sync & eye blinks):</div>
+      <div class="preset-row">
+        <button class="pill-btn primary" id="fpAutoLipSyncBtn">👄 Auto Lip-Sync</button>
+        <button class="pill-btn" id="fpAutoBlinkBtn">👁 Auto Eye-Blink</button>
+      </div>
       <div class="frame-picker-grid" id="framePickerGrid"></div>
     </div>
   </div>
@@ -769,6 +782,23 @@
       <button class="icon-btn" data-close="swapSymbolModal">✕</button>
     </div>
     <div class="modal-body" id="swapSymbolList"></div>
+  </div>
+</div>
+
+<!-- STORY SCENES MODAL -->
+<div class="modal-backdrop" id="sceneModal">
+  <div class="modal-card" style="max-width:360px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Story Scenes</h3>
+      <button class="icon-btn" data-close="sceneModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="preset-row">
+        <button class="pill-btn primary" id="btnAddScene">+ New Scene</button>
+        <button class="pill-btn" id="btnDupScene">Duplicate Current</button>
+      </div>
+      <div id="sceneList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
   </div>
 </div>
 
@@ -1332,10 +1362,12 @@
     onionPrev: 2,
     onionNext: 1,
     showGrid: false,
-    showRulers: true,
-    showGuides: true,
+    showRulers: false,
+    showGuides: false,
     lockGuides: false,
-    guides: { h: [120, 600], v: [140, 1140] },
+    guides: { h: [], v: [] },
+    tlCellW: 22,
+    activeSceneIdx: 0,
     pasteboardMatchStage: false,
     scaleContentOnResize: false,
     linkStageRatio: false,
@@ -1358,18 +1390,44 @@
     view: { panX: 0, panY: 0, zoom: 1, rotation: 0 } // rotation in radians!
   };
 
-  // Active editing timeline context (Scene 1 OR inside a Symbol!)
+  function ensureProjectScenes(proj) {
+    if (!proj) return;
+    if (!Array.isArray(proj.scenes) || proj.scenes.length === 0) {
+      proj.scenes = [{
+        id: uid('scn'),
+        name: 'Scene 1',
+        totalFrames: proj.totalFrames || 24,
+        layers: proj.layers || [{ id: uid('lay'), name: 'Layer_1', type: 'normal', visible: true, locked: false, outline: false, spans: [{ id: uid('sp'), startFrame: 1, endFrame: proj.totalFrames || 24, tweenType: 'none', ease: 'linear', items: [] }] }]
+      }];
+      proj.activeSceneIdx = 0;
+    }
+    const idx = clamp(state.activeSceneIdx || 0, 0, proj.scenes.length - 1);
+    state.activeSceneIdx = idx;
+    proj.layers = proj.scenes[idx].layers;
+    proj.totalFrames = proj.scenes[idx].totalFrames;
+  }
+
+  function getCurrentScene() {
+    ensureProjectScenes(state.project);
+    return state.project.scenes[state.activeSceneIdx] || state.project.scenes[0];
+  }
+
+  // Active editing timeline context (Active Story Scene OR inside a Symbol!)
   function getTimelineTarget() {
-    if (state.editStack.length === 0) return state.project;
+    if (state.editStack.length === 0) return getCurrentScene();
     const top = state.editStack[state.editStack.length - 1];
     const sym = state.project.symbols.find(s => s.id === top.symbolId);
-    return sym || state.project;
+    return sym || getCurrentScene();
   }
 
   function getActiveLayers() { return getTimelineTarget().layers; }
   function getActiveLayer() { const ls = getActiveLayers(); return ls[state.activeLayerIdx] || ls[0]; }
   function getTotalFrames() { return getTimelineTarget().totalFrames || 24; }
-  function setTotalFrames(n) { getTimelineTarget().totalFrames = Math.max(2, n); }
+  function setTotalFrames(n) {
+    const t = getTimelineTarget();
+    t.totalFrames = Math.max(2, n);
+    if (state.editStack.length === 0) state.project.totalFrames = t.totalFrames;
+  }
 
   const imageCache = new Map();
   function getCachedImage(dataUrl, onLoad) {
@@ -1443,12 +1501,15 @@
   }
 
   function pushHistory() {
+    ensureProjectScenes(state.project);
+    const sc = getCurrentScene();
     const snap = {
-      layers: deepClone(state.project.layers),
+      layers: deepClone(sc.layers),
       symbols: deepClone(state.project.symbols),
-      totalFrames: state.project.totalFrames,
+      totalFrames: sc.totalFrames,
       currentFrame: state.currentFrame,
-      activeLayerIdx: state.activeLayerIdx
+      activeLayerIdx: state.activeLayerIdx,
+      activeSceneIdx: state.activeSceneIdx
     };
     state.history = state.history.slice(0, state.historyIdx + 1);
     state.history.push(snap);
@@ -1471,7 +1532,12 @@
     showToast('Redo');
   }
   function restoreSnap(snap) {
-    state.project.layers = deepClone(snap.layers);
+    ensureProjectScenes(state.project);
+    const scIdx = clamp(snap.activeSceneIdx ?? state.activeSceneIdx, 0, state.project.scenes.length - 1);
+    state.activeSceneIdx = scIdx;
+    state.project.scenes[scIdx].layers = deepClone(snap.layers);
+    state.project.scenes[scIdx].totalFrames = snap.totalFrames;
+    state.project.layers = state.project.scenes[scIdx].layers;
     state.project.symbols = deepClone(snap.symbols);
     state.project.totalFrames = snap.totalFrames;
     state.activeLayerIdx = clamp(snap.activeLayerIdx, 0, getActiveLayers().length - 1);
@@ -2094,6 +2160,72 @@
   /* =========================================================================
      TWO-PASS LAYER RENDERER (AUTHENTIC BRUSH & ERASER MODES + MASKS)
      ========================================================================= */
+  function buildFilterCss(obj) {
+    if (!obj) return 'none';
+    const parts = [];
+    const blur = Number(obj.filterBlur) || 0;
+    if (blur > 0) parts.push(`blur(${blur}px)`);
+    const br = obj.filterBrightness;
+    if (br !== undefined && Number(br) !== 100 && Number(br) !== 0) parts.push(`brightness(${br}%)`);
+    const ct = obj.filterContrast;
+    if (ct !== undefined && Number(ct) !== 100 && Number(ct) !== 0) parts.push(`contrast(${ct}%)`);
+    const sat = obj.filterSaturate;
+    if (sat !== undefined && Number(sat) !== 100 && Number(sat) !== 0) parts.push(`saturate(${sat}%)`);
+    const shBlur = Number(obj.shadowBlur) || 0;
+    const shX = Number(obj.shadowX) || 0;
+    const shY = Number(obj.shadowY) || 0;
+    if (shBlur > 0 || shX !== 0 || shY !== 0) {
+      parts.push(`drop-shadow(${shX}px ${shY}px ${shBlur}px ${obj.shadowColor || 'rgba(0,0,0,0.65)'})`);
+    }
+    const gBlur = Number(obj.glowBlur) || 0;
+    if (gBlur > 0) {
+      parts.push(`drop-shadow(0px 0px ${gBlur}px ${obj.glowColor || '#facc15'})`);
+    }
+    return parts.length ? parts.join(' ') : 'none';
+  }
+
+  function getParentLayerDeltaMatrix(layer, frame, allLayers, visited = new Set()) {
+    const m = new DOMMatrix();
+    if (!layer || !layer.parentLayerId || visited.has(layer.id)) return m;
+    visited.add(layer.id);
+    const parent = allLayers.find(l => l.id === layer.parentLayerId);
+    if (!parent || parent.type === 'folder' || parent.type === 'camera' || parent.type === 'audio') return m;
+    // Recurse upward first
+    m.multiplySelf(getParentLayerDeltaMatrix(parent, frame, allLayers, visited));
+    const curItems = getItemsAtFrame(parent, frame, allLayers);
+    const startItems = getItemsAtFrame(parent, 1, allLayers);
+    if (curItems.length && startItems.length) {
+      const c0 = curItems[0], s0 = startItems.find(x => x.id === c0.id) || startItems[0];
+      const dx = c0.x - s0.x;
+      const dy = c0.y - s0.y;
+      const dRot = ((c0.rotation || 0) - (s0.rotation || 0)) * 180 / Math.PI;
+      const sx = (s0.scaleX ?? 1) ? ((c0.scaleX ?? 1) / (s0.scaleX ?? 1)) : 1;
+      const sy = (s0.scaleY ?? 1) ? ((c0.scaleY ?? 1) / (s0.scaleY ?? 1)) : 1;
+      if (dx || dy || dRot || sx !== 1 || sy !== 1) {
+        m.translateSelf(c0.x, c0.y);
+        m.rotateSelf(dRot);
+        m.scaleSelf(sx, sy);
+        m.translateSelf(-s0.x, -s0.y);
+      }
+    }
+    return m;
+  }
+
+  function getLayerParallaxMatrix(baseMat, layer, frame) {
+    const depth = Number(layer.depth) || 0;
+    if (!depth || state.editStack.length > 0) return baseMat;
+    const cam = getCameraAtFrame(frame);
+    if (!cam) return baseMat;
+    const W = state.project.width, H = state.project.height;
+    // Positive depth = foreground (faster); negative depth = far background (slower)
+    const factor = clamp(1 + depth / 160, 0.15, 2.2);
+    const pxShift = (cam.x - W / 2) * (1 - factor);
+    const pyShift = (cam.y - H / 2) * (1 - factor);
+    const m = DOMMatrix.fromMatrix(baseMat);
+    m.translateSelf(pxShift, pyShift);
+    return m;
+  }
+
   function renderLayerWithTransform(targetCanvas, baseMat, layer, frame, allLayers) {
     const items = getItemsAtFrame(layer, frame, allLayers);
     const cw = targetCanvas.width, ch = targetCanvas.height;
@@ -2102,11 +2234,19 @@
 
     if (!items || !items.length) return false;
 
+    let layerMat = getLayerParallaxMatrix(baseMat, layer, frame);
+    if (layer.parentLayerId) {
+      layerMat = layerMat.multiply(getParentLayerDeltaMatrix(layer, frame, allLayers));
+    }
+
     const drawToBuf = (bufCtx, item, partFilter = 'all') => {
       bufCtx.save();
-      const mat = baseMat.multiply(getItemWorldMatrix(item, items));
+      const mat = layerMat.multiply(getItemWorldMatrix(item, items));
       bufCtx.setTransform(mat);
       bufCtx.globalAlpha = clamp(item.opacity ?? 1, 0, 1);
+      if (item.blendMode && item.blendMode !== 'source-over') bufCtx.globalCompositeOperation = item.blendMode;
+      const fCss = buildFilterCss(item);
+      if (fCss !== 'none' && 'filter' in bufCtx) bufCtx.filter = fCss;
       drawItemGeometry(bufCtx, item, !!layer.outline, partFilter, frame);
       bufCtx.restore();
     };
@@ -2211,7 +2351,7 @@
       }
     }
 
-    // Iterate bottom-to-top, handling Mask Layers!
+    // Iterate bottom-to-top, handling Mask Layers, Blend Modes, Filters & Opacity!
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i];
       if (!layer.visible) continue;
@@ -2242,7 +2382,12 @@
           maskGroupBufCtx.globalCompositeOperation = 'destination-in';
           maskGroupBufCtx.drawImage(maskBuf, 0, 0);
           maskGroupBufCtx.restore();
-          ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(maskGroupBuf, 0, 0); ctx.restore();
+          ctx.save(); ctx.setTransform(1,0,0,1,0,0);
+          ctx.globalAlpha = clamp(layer.opacity ?? 1, 0, 1);
+          if (layer.blendMode && layer.blendMode !== 'source-over') ctx.globalCompositeOperation = layer.blendMode;
+          const lFilt = buildFilterCss(layer);
+          if (lFilt !== 'none' && 'filter' in ctx) ctx.filter = lFilt;
+          ctx.drawImage(maskGroupBuf, 0, 0); ctx.restore();
         }
         continue;
       }
@@ -2251,7 +2396,11 @@
       if (renderLayerWithTransform(layerBuf, baseMat, layer, frame, layers)) {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (layer.type === 'guide') ctx.globalAlpha = 0.55;
+        const baseA = layer.type === 'guide' ? 0.55 : clamp(layer.opacity ?? 1, 0, 1);
+        ctx.globalAlpha = baseA;
+        if (layer.blendMode && layer.blendMode !== 'source-over') ctx.globalCompositeOperation = layer.blendMode;
+        const lFilt = buildFilterCss(layer);
+        if (lFilt !== 'none' && 'filter' in ctx) ctx.filter = lFilt;
         ctx.drawImage(layerBuf, 0, 0);
         ctx.restore();
       }
@@ -3826,13 +3975,16 @@
   }
 
   function updateBreadcrumb() {
+    const scName = getCurrentScene().name || 'Scene 1';
+    const sw = document.getElementById('btnSceneSwitcher');
+    if (sw) sw.textContent = `${scName} ▾`;
     const bar = document.getElementById('breadcrumbBar');
     const txt = document.getElementById('breadcrumbText');
     if (state.editStack.length === 0) {
       bar.classList.remove('visible');
     } else {
       bar.classList.add('visible');
-      txt.textContent = 'Scene 1 › ' + state.editStack.map(s => s.name).join(' › ');
+      txt.textContent = `${scName} › ` + state.editStack.map(s => s.name).join(' › ');
     }
   }
 
@@ -4181,6 +4333,10 @@
     const sym = state.project.symbols.find(s => s.id === symItem.symbolId);
     if (!sym) return;
     document.getElementById('framePickerTitle').textContent = `Frame Picker — ${sym.name}`;
+    const lipBtn = document.getElementById('fpAutoLipSyncBtn');
+    const blkBtn = document.getElementById('fpAutoBlinkBtn');
+    if (lipBtn) lipBtn.onclick = () => { closeModal('framePickerModal'); runAutoLipSync(symItem); };
+    if (blkBtn) blkBtn.onclick = () => { closeModal('framePickerModal'); runAutoEyeBlink(symItem); };
     const grid = document.getElementById('framePickerGrid');
     grid.innerHTML = '';
     for (let f = 1; f <= Math.min(sym.totalFrames, 24); f++) {
@@ -4216,6 +4372,16 @@
     openModal('swapSymbolModal');
   }
 
+  const BLEND_MODES_OPT = [
+    ['source-over', 'Normal'],
+    ['multiply', 'Multiply (Shadow)'],
+    ['screen', 'Screen (Light)'],
+    ['lighter', 'Add / Glow'],
+    ['overlay', 'Overlay'],
+    ['darken', 'Darken'],
+    ['lighten', 'Lighten']
+  ];
+
   function updateInspector() {
     const body = document.getElementById('inspectorBody');
     body.innerHTML = '';
@@ -4228,6 +4394,7 @@
         const b = getItemLocalBounds(it);
         const curW = Math.max(1, Math.round((b.maxX - b.minX) * Math.abs(it.scaleX ?? 1)));
         const curH = Math.max(1, Math.round((b.maxY - b.minY) * Math.abs(it.scaleY ?? 1)));
+        const blendOpts = BLEND_MODES_OPT.map(([v, l]) => `<option value="${v}" ${(it.blendMode || 'source-over') === v ? 'selected' : ''}>${l}</option>`).join('');
         body.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-weight:700;">${symObj ? `${symObj.kind.toUpperCase()}: ${symObj.name}` : it.type.toUpperCase()}</span>
@@ -4266,7 +4433,19 @@
               <div class="field" style="flex:1;"><label>First Frame</label><input id="ipFirstFrame" type="number" min="1" class="input" value="${it.firstFrame || 1}"></div>
               <button class="pill-btn" id="ipFramePickerBtn" style="height:34px;">Frame Picker...</button>
             </div>
+            <div class="preset-row">
+              <button class="pill-btn" id="ipLipSyncBtn" style="flex:1;">👄 Lip-Sync</button>
+              <button class="pill-btn" id="ipBlinkBtn" style="flex:1;">👁 Blink</button>
+            </div>
           ` : ''}
+          <div style="font-weight:700;font-size:11px;margin-top:2px;color:var(--text-muted);">Filters & Blend (FX)</div>
+          <div class="field"><label>Blend Mode</label><select id="ipBlend" class="input">${blendOpts}</select></div>
+          <div class="field-grid">
+            <div class="field"><label>Blur (px)</label><input id="ipBlur" type="number" min="0" max="40" class="input" value="${it.filterBlur || 0}"></div>
+            <div class="field"><label>Glow (px)</label><input id="ipGlow" type="number" min="0" max="40" class="input" value="${it.glowBlur || 0}"></div>
+            <div class="field"><label>Shadow (px)</label><input id="ipShBlur" type="number" min="0" max="40" class="input" value="${it.shadowBlur || 0}"></div>
+            <div class="field"><label>Glow/Shd Col</label><input id="ipFxCol" type="color" class="input" style="padding:2px;" value="${it.glowColor || it.shadowColor || '#000000'}"></div>
+          </div>
           <button class="pill-btn primary" id="ipApplyBtn">Apply Properties</button>
         `;
         const getLiveIt = () => {
@@ -4276,6 +4455,8 @@
         if (it.type === 'symbol') {
           body.querySelector('#ipSwapSymBtn').onclick = () => openSwapSymbol(getLiveIt());
           body.querySelector('#ipFramePickerBtn').onclick = () => openFramePicker(getLiveIt());
+          body.querySelector('#ipLipSyncBtn').onclick = () => runAutoLipSync(getLiveIt());
+          body.querySelector('#ipBlinkBtn').onclick = () => runAutoEyeBlink(getLiveIt());
         }
         body.querySelector('#ipApplyBtn').onclick = () => {
           const live = getLiveIt();
@@ -4289,6 +4470,16 @@
           if (nh !== curH) live.scaleY = Number((((live.scaleY ?? 1) < 0 ? -1 : 1) * (nh / baseH)).toFixed(3));
           live.rotation = ((Number(body.querySelector('#ipRot').value) || 0) * Math.PI) / 180;
           live.opacity = clamp(Number(body.querySelector('#ipOp').value) || 1, 0, 1);
+          live.blendMode = body.querySelector('#ipBlend').value;
+          live.filterBlur = clamp(Number(body.querySelector('#ipBlur').value) || 0, 0, 40);
+          live.glowBlur = clamp(Number(body.querySelector('#ipGlow').value) || 0, 0, 40);
+          const shb = clamp(Number(body.querySelector('#ipShBlur').value) || 0, 0, 40);
+          live.shadowBlur = shb;
+          live.shadowX = shb > 0 ? 4 : 0;
+          live.shadowY = shb > 0 ? 6 : 0;
+          const fxCol = body.querySelector('#ipFxCol').value;
+          live.glowColor = fxCol;
+          live.shadowColor = fxCol;
           if (live.type === 'symbol') {
             live.instanceName = (body.querySelector('#ipInstName').value || '').trim();
             live.colorEffect = body.querySelector('#ipColorEff').value;
@@ -4300,9 +4491,15 @@
           pushHistory(); renderStage(); updateInspector(); showToast('Updated Properties');
         };
       } else {
-        const info = getSpanAt(getActiveLayer(), state.currentFrame);
+        const layer = getActiveLayer();
+        const info = getSpanAt(layer, state.currentFrame);
+        const allLayers = getActiveLayers();
+        const parentOpts = `<option value="">None (Unparented)</option>` + allLayers
+          .filter(l => l.id !== layer.id && l.type !== 'folder' && l.type !== 'camera' && l.type !== 'audio')
+          .map(l => `<option value="${l.id}" ${layer.parentLayerId === l.id ? 'selected' : ''}>${l.name}</option>`).join('');
+        const lBlendOpts = BLEND_MODES_OPT.map(([v, l]) => `<option value="${v}" ${(layer.blendMode || 'source-over') === v ? 'selected' : ''}>${l}</option>`).join('');
         body.innerHTML = `
-          <div style="font-weight:700;">Frame ${state.currentFrame} Properties</div>
+          <div style="font-weight:700;">Frame ${state.currentFrame} • ${layer.name}</div>
           <div class="field"><label>Tween Ease</label>
             <select id="ipEase" class="input">
               <option value="linear">Linear</option>
@@ -4316,11 +4513,20 @@
               <input type="checkbox" id="ipOrient" ${info.span.orientToPath ? 'checked' : ''}/> Orient to Guide Path
             </label>
           ` : ''}
+          <div style="font-weight:700;font-size:11px;margin-top:2px;color:var(--text-muted);">Layer Rig, Depth & Trace FX</div>
+          <div class="field"><label>Parent Layer (Follows Tween)</label><select id="ipParentLayer" class="input">${parentOpts}</select></div>
+          <div class="field-grid">
+            <div class="field"><label>Layer Opacity %</label><input id="ipLayOp" type="number" min="5" max="100" class="input" value="${Math.round((layer.opacity ?? 1) * 100)}"></div>
+            <div class="field"><label>Depth (Parallax)</label><input id="ipLayDepth" type="number" min="-100" max="100" class="input" value="${layer.depth || 0}"></div>
+            <div class="field"><label>Layer Blur (px)</label><input id="ipLayBlur" type="number" min="0" max="30" class="input" value="${layer.filterBlur || 0}"></div>
+            <div class="field"><label>Brightness %</label><input id="ipLayBright" type="number" min="20" max="200" class="input" value="${layer.filterBrightness ?? 100}"></div>
+          </div>
+          <div class="field"><label>Layer Blend Mode</label><select id="ipLayBlend" class="input">${lBlendOpts}</select></div>
           <div class="field-grid">
             <div class="field"><label>Onion Prev</label><input id="ipOnionP" type="number" min="0" max="5" class="input" value="${state.onionPrev}"></div>
             <div class="field"><label>Onion Next</label><input id="ipOnionN" type="number" min="0" max="5" class="input" value="${state.onionNext}"></div>
           </div>
-          <button class="pill-btn primary" id="ipApplyFrame">Update Frame</button>
+          <button class="pill-btn primary" id="ipApplyFrame">Update Frame & Layer</button>
         `;
         if (info) body.querySelector('#ipEase').value = info.span.ease || 'linear';
         body.querySelector('#ipApplyFrame').onclick = () => {
@@ -4329,9 +4535,15 @@
             const ori = body.querySelector('#ipOrient');
             if (ori) info.span.orientToPath = ori.checked;
           }
+          layer.parentLayerId = body.querySelector('#ipParentLayer').value || null;
+          layer.opacity = clamp((Number(body.querySelector('#ipLayOp').value) || 100) / 100, 0.05, 1);
+          layer.depth = clamp(Number(body.querySelector('#ipLayDepth').value) || 0, -100, 100);
+          layer.filterBlur = clamp(Number(body.querySelector('#ipLayBlur').value) || 0, 0, 30);
+          layer.filterBrightness = clamp(Number(body.querySelector('#ipLayBright').value) || 100, 20, 200);
+          layer.blendMode = body.querySelector('#ipLayBlend').value;
           state.onionPrev = clamp(Number(body.querySelector('#ipOnionP').value) || 0, 0, 5);
           state.onionNext = clamp(Number(body.querySelector('#ipOnionN').value) || 0, 0, 5);
-          renderStage(); scheduleSave(); showToast('Updated Frame');
+          renderStage(); renderTimeline(); scheduleSave(); showToast('Updated Frame & Layer');
         };
       }
     }
@@ -4386,6 +4598,14 @@
           addBtn.className = 'pill-btn primary'; addBtn.textContent = '+ Stage';
           addBtn.onclick = (e) => {
             e.stopPropagation();
+            const ls = getActiveLayers();
+            const curL = ls[state.activeLayerIdx];
+            if (!curL || curL.locked || curL.type === 'folder' || curL.type === 'camera' || curL.type === 'audio') {
+              const fb = ls.findIndex(l => !l.locked && (!l.type || l.type === 'normal'));
+              if (fb < 0) { showToast('Unlock a drawing layer first'); return; }
+              state.activeLayerIdx = fb;
+              renderTimeline();
+            }
             const info = getActiveSpanInfo(true);
             if (info) {
               const inst = {
@@ -4766,7 +4986,7 @@
       if (layer.type === 'audio' && layer.audioPeaks && layer.audioPeaks.length) {
         const wc = document.createElement('canvas');
         wc.className = 'audio-wave-canvas';
-        wc.width = total * 22; wc.height = 24;
+        wc.width = total * (state.tlCellW || 22); wc.height = 24;
         const wcx = wc.getContext('2d');
         wcx.fillStyle = '#22c55e';
         const step = wc.width / layer.audioPeaks.length;
@@ -4786,6 +5006,7 @@
   function updateFrameIndicators() {
     const total = getTotalFrames();
     const fps = state.project.fps || 24;
+    const cw = state.tlCellW || 22;
     document.getElementById('frameReadout').textContent = `${state.currentFrame}/${total}`;
     const tlFn = document.getElementById('tlFrameNum');
     const tlFps = document.getElementById('tlFpsNum');
@@ -4795,7 +5016,7 @@
     if (tlTc) tlTc.textContent = `${((state.currentFrame - 1) / Math.max(1, fps)).toFixed(1)} s`;
 
     const playhead = document.getElementById('playheadLine');
-    if (playhead) playhead.style.left = `${(state.currentFrame - 1) * 22 + 10}px`;
+    if (playhead) playhead.style.left = `${(state.currentFrame - 1) * cw + Math.floor(cw / 2) - 1}px`;
     document.querySelectorAll('.ruler-cell').forEach((c, idx) => c.classList.toggle('current', idx + 1 === state.currentFrame));
 
     const info = getSpanAt(getActiveLayer(), state.currentFrame);
@@ -4811,7 +5032,8 @@
   let scrubbingRuler = false;
   function scrubAt(cx) {
     const rect = framesRuler.getBoundingClientRect();
-    const f = clamp(Math.floor((cx - rect.left) / 22) + 1, 1, getTotalFrames());
+    const cw = state.tlCellW || 22;
+    const f = clamp(Math.floor((cx - rect.left) / cw) + 1, 1, getTotalFrames());
     if (f !== state.currentFrame) goToFrame(f);
   }
   framesRuler.addEventListener('pointerdown', (e) => { scrubbingRuler = true; framesRuler.setPointerCapture(e.pointerId); scrubAt(e.clientX); });
@@ -5363,6 +5585,7 @@
   function loadProject(p) {
     if (state.playing) togglePlay();
     state.project = p; if (!state.project.symbols) state.project.symbols = [];
+    state.activeSceneIdx = 0; ensureProjectScenes(state.project);
     state.editStack = []; state.activeLayerIdx = 0; state.currentFrame = 1; state.selectedItemIds = [];
     state.history = []; state.historyIdx = -1;
     updateBreadcrumb(); pushHistory(); fitStageToView(); renderAll();
@@ -5525,8 +5748,263 @@
     const m = document.getElementById('lblEditMultState'); if (m) m.textContent = state.editMultipleFrames ? 'ON' : 'OFF';
     const rh = document.getElementById('btnRulersHud'); if (rh) rh.classList.toggle('active', state.showRulers);
     const mh = document.getElementById('btnEditMultHud'); if (mh) mh.classList.toggle('active', state.editMultipleFrames);
+    const hl = document.getElementById('stageHudLeft');
+    const hr = document.getElementById('stageHudRight');
+    const off = state.showRulers ? '22px' : '6px';
+    if (hl) { hl.style.top = off; hl.style.left = off; }
+    if (hr) { hr.style.top = off; }
   }
   syncWorkspaceMenuLabels();
+
+  // ---- CARTOON PRO AUTO TOOLS (Inspired by Indian Animate CC Production Channels) ----
+  function distributeSelectionToLayers() {
+    const layer = getActiveLayer();
+    const info = getSpanAt(layer, state.currentFrame);
+    if (!layer || !info) return;
+    const selItems = info.span.items.filter(it => state.selectedItemIds.includes(it.id));
+    if (selItems.length < 2) { showToast('Select 2+ objects to distribute'); return; }
+    const layers = getActiveLayers();
+    const PAL = ['#a855f7', '#0ea5e9', '#ec4899', '#f59e0b', '#22c55e', '#f97316'];
+    const total = getTotalFrames();
+    selItems.forEach((it, idx) => {
+      const sym = it.type === 'symbol' ? state.project.symbols.find(s => s.id === it.symbolId) : null;
+      const newName = (it.instanceName || (sym && sym.name) || `${it.type}_${idx + 1}`).slice(0, 20);
+      const newL = {
+        id: uid('lay'), name: newName, type: 'normal', visible: true, locked: false, outline: false,
+        color: PAL[(layers.length + idx) % PAL.length],
+        spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [deepClone(it)] }]
+      };
+      layers.splice(state.activeLayerIdx, 0, newL);
+    });
+    info.span.items = info.span.items.filter(it => !state.selectedItemIds.includes(it.id));
+    state.selectedItemIds = [];
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Distributed ${selItems.length} objects to layers!`);
+  }
+
+  function createQuickCharacterRig() {
+    const layers = getActiveLayers();
+    const total = getTotalFrames();
+    const bodyId = uid('lay');
+    const folderId = uid('lay');
+    const mk = (id, name, color, parentLayerId = null) => ({
+      id, name, type: 'normal', visible: true, locked: false, outline: false, color, parentLayerId,
+      spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [] }]
+    });
+    const rig = [
+      { id: folderId, name: 'Character_Rig', type: 'folder', visible: true, locked: false, outline: false, collapsed: false, color: '#f59e0b', spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [] }] },
+      mk(uid('lay'), 'Mouth', '#ec4899', bodyId),
+      mk(uid('lay'), 'Eyes', '#0ea5e9', bodyId),
+      mk(uid('lay'), 'Head', '#a855f7', bodyId),
+      mk(uid('lay'), 'Left_Arm', '#f97316', bodyId),
+      mk(bodyId, 'Body', '#22c55e', null),
+      mk(uid('lay'), 'Right_Arm', '#f97316', bodyId),
+      mk(uid('lay'), 'Left_Leg', '#38bdf8', bodyId),
+      mk(uid('lay'), 'Right_Leg', '#38bdf8', bodyId)
+    ];
+    layers.unshift(...rig);
+    state.activeLayerIdx = 5; // Select Body layer, not Folder header!
+    pushHistory(); renderTimeline(); renderStage();
+    showToast('Created Character Rig (auto-parented to Body)!');
+  }
+
+  function runAutoLipSync(targetSymItem = null) {
+    const sel = targetSymItem ? { item: targetSymItem } : getPrimarySelected();
+    const it = sel.item;
+    if (!it || it.type !== 'symbol') { showToast('Select a Graphic Symbol (mouth/face) first'); return; }
+    const sym = state.project.symbols.find(s => s.id === it.symbolId);
+    if (!sym) return;
+    const layers = getActiveLayers();
+    const activeLayer = getActiveLayer();
+    const audioLayer = layers.find(l => l.type === 'audio' && l.audioPeaks && l.audioPeaks.length);
+    const total = getTotalFrames();
+    const symFrames = Math.max(2, sym.totalFrames || 4);
+    const maxMouth = Math.min(symFrames, 6);
+    const step = 2; // On 2s for crisp cartoon lip-sync!
+    for (let f = 1; f <= total; f += step) {
+      let pick = 1;
+      if (audioLayer) {
+        const pIdx = Math.min(audioLayer.audioPeaks.length - 1, Math.floor(((f - 1) / Math.max(1, total - 1)) * audioLayer.audioPeaks.length));
+        const amp = audioLayer.audioPeaks[pIdx] || 0;
+        pick = amp < 0.08 ? 1 : 1 + Math.min(maxMouth - 1, Math.ceil(amp * (maxMouth - 1)));
+      } else {
+        // Fallback lively talking cadence when no audio track is present yet
+        pick = [1, 2, 3, 2, 4, 1, 3, 2][Math.floor((f - 1) / step) % 8];
+        pick = Math.min(pick, symFrames);
+      }
+      splitSpanAt(activeLayer, f, false);
+      const spInfo = getSpanAt(activeLayer, f);
+      const inst = spInfo && spInfo.span.items.find(x => x.id === it.id);
+      if (inst) {
+        spInfo.span.tweenType = 'none';
+        inst.playbackMode = 'single';
+        inst.firstFrame = pick;
+      }
+    }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(audioLayer ? 'Auto Lip-Sync synced to audio!' : 'Applied Talking Lip-Sync cadence!');
+  }
+
+  function runAutoEyeBlink(targetSymItem = null) {
+    const sel = targetSymItem ? { item: targetSymItem } : getPrimarySelected();
+    const it = sel.item;
+    if (!it || it.type !== 'symbol') { showToast('Select a Graphic Symbol (eyes/head) first'); return; }
+    const sym = state.project.symbols.find(s => s.id === it.symbolId);
+    if (!sym || sym.totalFrames < 2) { showToast('Symbol needs 2+ frames (F1 Open, F2 Closed)'); return; }
+    const activeLayer = getActiveLayer();
+    const total = getTotalFrames();
+    const fps = state.project.fps || 24;
+    const gap = Math.max(12, Math.round(fps * 1.5));
+    const applyPose = (f, pose) => {
+      if (f < 1 || f > total) return;
+      splitSpanAt(activeLayer, f, false);
+      const spInfo = getSpanAt(activeLayer, f);
+      const inst = spInfo && spInfo.span.items.find(x => x.id === it.id);
+      if (inst) {
+        spInfo.span.tweenType = 'none';
+        inst.playbackMode = 'single';
+        inst.firstFrame = pose;
+      }
+    };
+    let count = 0;
+    for (let f = Math.round(gap * 0.5); f + 3 <= total; f += gap) {
+      applyPose(f, 2);
+      applyPose(f + 3, 1);
+      count++;
+    }
+    if (!count) { applyPose(1, 1); applyPose(Math.min(total, 6), 2); applyPose(Math.min(total, 9), 1); count = 1; }
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast(`Added ${count} Eye-Blink keyframe pair(s)!`);
+  }
+
+  function applyWalkBounceLoop() {
+    const sel = getPrimarySelected();
+    if (!sel.item) { showToast('Select a character/object first'); return; }
+    const layer = getActiveLayer();
+    const base = deepClone(sel.item);
+    const total = getTotalFrames();
+    const step = Math.max(4, Math.round((state.project.fps || 24) / 4));
+    let up = false;
+    for (let f = 1; f <= total; f += step) {
+      splitSpanAt(layer, f, false);
+      const info = getSpanAt(layer, f);
+      const inst = info && info.span.items.find(x => x.id === base.id);
+      if (inst) {
+        inst.y = Math.round(base.y + (up ? -14 : 0));
+        inst.scaleY = Number(((base.scaleY ?? 1) * (up ? 1.03 : 0.97)).toFixed(3));
+        inst.rotation = Number(((base.rotation || 0) + (up ? 0.04 : -0.04)).toFixed(3));
+        info.span.tweenType = f + step <= total ? 'classic' : 'none';
+        info.span.ease = 'easeInOut';
+      }
+      up = !up;
+    }
+    pushHistory(); renderTimeline(); renderStage();
+    showToast('Applied Walk Bounce Loop!');
+  }
+
+  function applySpinLoop() {
+    const sel = getPrimarySelected();
+    if (!sel.item) { showToast('Select a wheel/prop first'); return; }
+    const layer = getActiveLayer();
+    const total = getTotalFrames();
+    const endF = Math.max(2, total);
+    splitSpanAt(layer, 1, false);
+    splitSpanAt(layer, endF, false);
+    const sp1 = getSpanAt(layer, 1);
+    const sp2 = getSpanAt(layer, endF);
+    const it1 = sp1 && sp1.span.items.find(x => x.id === sel.item.id);
+    const it2 = sp2 && sp2.span.items.find(x => x.id === sel.item.id);
+    if (it1 && it2) {
+      sp1.span.tweenType = 'classic';
+      sp1.span.ease = 'linear';
+      it2.rotation = (it1.rotation || 0) + Math.PI * 2;
+    }
+    pushHistory(); renderTimeline(); renderStage();
+    showToast('Applied 360° Wheel Spin Loop!');
+  }
+
+  // ---- MULTI-SCENE STORY SWITCHER ----
+  function renderSceneList() {
+    ensureProjectScenes(state.project);
+    const list = document.getElementById('sceneList');
+    if (!list) return;
+    list.innerHTML = '';
+    state.project.scenes.forEach((sc, idx) => {
+      const card = document.createElement('div');
+      card.className = 'list-card' + (idx === state.activeSceneIdx ? ' current' : '');
+      card.innerHTML = `<div style="flex:1;min-width:0;"><div style="font-weight:700;">🎬 ${sc.name}</div><div style="font-size:10px;color:var(--text-muted);">${sc.layers.length} layers • ${sc.totalFrames}f</div></div>`;
+      const goBtn = document.createElement('button');
+      goBtn.className = 'pill-btn' + (idx === state.activeSceneIdx ? ' primary' : '');
+      goBtn.textContent = idx === state.activeSceneIdx ? 'Active' : 'Open';
+      goBtn.onclick = () => {
+        state.activeSceneIdx = idx;
+        state.editStack = [];
+        state.activeLayerIdx = 0;
+        state.currentFrame = 1;
+        state.selectedItemIds = [];
+        ensureProjectScenes(state.project);
+        updateBreadcrumb();
+        renderAll();
+        closeModal('sceneModal');
+      };
+      const renBtn = document.createElement('button');
+      renBtn.className = 'pill-btn'; renBtn.textContent = '✎';
+      renBtn.onclick = (e) => {
+        e.stopPropagation();
+        const nv = prompt('Rename Scene:', sc.name);
+        if (nv && nv.trim()) { sc.name = nv.trim(); updateBreadcrumb(); renderSceneList(); scheduleSave(); }
+      };
+      const delBtn = document.createElement('button');
+      delBtn.className = 'pill-btn'; delBtn.textContent = '×';
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (state.project.scenes.length <= 1) { showToast('Need at least 1 scene'); return; }
+        state.project.scenes.splice(idx, 1);
+        state.activeSceneIdx = clamp(state.activeSceneIdx, 0, state.project.scenes.length - 1);
+        ensureProjectScenes(state.project);
+        updateBreadcrumb(); renderSceneList(); renderAll(); scheduleSave();
+      };
+      card.append(goBtn, renBtn, delBtn);
+      list.appendChild(card);
+    });
+  }
+
+  document.getElementById('btnSceneSwitcher').onclick = () => { renderSceneList(); openModal('sceneModal'); };
+  document.getElementById('btnAddScene').onclick = () => {
+    ensureProjectScenes(state.project);
+    const num = state.project.scenes.length + 1;
+    state.project.scenes.push({
+      id: uid('scn'),
+      name: `Scene ${num}`,
+      totalFrames: 36,
+      layers: [{ id: uid('lay'), name: 'Layer_1', type: 'normal', visible: true, locked: false, outline: false, spans: [{ id: uid('sp'), startFrame: 1, endFrame: 36, tweenType: 'none', ease: 'linear', items: [] }] }]
+    });
+    state.activeSceneIdx = state.project.scenes.length - 1;
+    state.editStack = [];
+    state.activeLayerIdx = 0;
+    state.currentFrame = 1;
+    ensureProjectScenes(state.project);
+    updateBreadcrumb(); renderSceneList(); renderAll(); scheduleSave();
+    showToast(`Created Scene ${num}`);
+  };
+  document.getElementById('btnDupScene').onclick = () => {
+    const cur = getCurrentScene();
+    const copy = deepClone(cur);
+    copy.id = uid('scn');
+    copy.name = `${cur.name} Copy`;
+    state.project.scenes.push(copy);
+    state.activeSceneIdx = state.project.scenes.length - 1;
+    ensureProjectScenes(state.project);
+    updateBreadcrumb(); renderSceneList(); renderAll(); scheduleSave();
+    showToast(`Duplicated "${cur.name}"`);
+  };
+  document.getElementById('btnObjDistribute').onclick = distributeSelectionToLayers;
+  document.getElementById('menuDistributeLayers').onclick = () => { closeAnMenu(); distributeSelectionToLayers(); };
+  document.getElementById('menuQuickCharRig').onclick = () => { closeAnMenu(); createQuickCharacterRig(); };
+  document.getElementById('menuAutoLipSync').onclick = () => { closeAnMenu(); runAutoLipSync(); };
+  document.getElementById('menuAutoBlink').onclick = () => { closeAnMenu(); runAutoEyeBlink(); };
+  document.getElementById('menuWalkBounce').onclick = () => { closeAnMenu(); applyWalkBounceLoop(); };
+  document.getElementById('menuSpinLoop').onclick = () => { closeAnMenu(); applySpinLoop(); };
 
   document.getElementById('btnRulersHud').onclick = () => {
     state.showRulers = !state.showRulers;
@@ -5785,6 +6263,8 @@
     } catch {
       state.project = createStarterProject();
     }
+    ensureProjectScenes(state.project);
+    updateBreadcrumb();
     pushHistory();
     renderAll();
     const r = stageWrap.getBoundingClientRect();
