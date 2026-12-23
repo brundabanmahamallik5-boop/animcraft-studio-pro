@@ -16,6 +16,9 @@ const MIME_TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.ico': 'image/x-icon'
 };
 
@@ -34,15 +37,53 @@ const server = http.createServer((req, res) => {
   }
 
   fs.stat(filePath, (err, stats) => {
+    let targetPath = filePath;
+    let targetStats = stats;
     if (err || !stats.isFile()) {
-      filePath = path.join(PUBLIC_DIR, 'index.html');
+      targetPath = path.join(PUBLIC_DIR, 'index.html');
+      try { targetStats = fs.statSync(targetPath); } catch {
+        res.writeHead(404); res.end('Not found'); return;
+      }
     }
-    const ext = path.extname(filePath).toLowerCase();
+    const ext = path.extname(targetPath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const total = targetStats.size;
+    const range = req.headers.range;
+
+    if (range && (ext === '.mp4' || ext === '.webm')) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (!m) {
+        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+        res.end();
+        return;
+      }
+      const start = m[1] ? Math.min(Number(m[1]), total - 1) : 0;
+      const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+      if (start > end || start < 0) {
+        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+        res.end();
+        return;
+      }
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=3600'
+      });
+      if (req.method === 'HEAD') { res.end(); return; }
+      fs.createReadStream(targetPath, { start, end }).pipe(res);
+      return;
+    }
+
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Type': contentType,
+      'Content-Length': total,
+      'Accept-Ranges': 'bytes',
       'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
     });
-    fs.createReadStream(filePath).pipe(res);
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(targetPath).pipe(res);
   });
 });
 

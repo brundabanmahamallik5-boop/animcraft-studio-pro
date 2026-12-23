@@ -551,6 +551,8 @@
     <button class="menu-item-btn" id="menuAutoBlink"><span>Auto Eye-Blink Loop</span><span>👁</span></button>
     <button class="menu-item-btn" id="menuWalkBounce"><span>Apply Walk Bounce Loop</span><span>🚶</span></button>
     <button class="menu-item-btn" id="menuSpinLoop"><span>Apply Wheel / Spin Loop</span><span>🔄</span></button>
+    <div class="menu-sec-lbl">Help & Guide</div>
+    <button class="menu-item-btn" id="menuTutorialVideo"><span>🎬 9-Min Hindi Video Tutorial</span><span>▶</span></button>
   </div>
 
   <!-- MIDDLE WORKSPACE -->
@@ -7847,6 +7849,7 @@
   document.getElementById('menuAutoBlink').onclick = () => { closeAnMenu(); runAutoEyeBlink(); };
   document.getElementById('menuWalkBounce').onclick = () => { closeAnMenu(); applyWalkBounceLoop(); };
   document.getElementById('menuSpinLoop').onclick = () => { closeAnMenu(); applySpinLoop(); };
+  document.getElementById('menuTutorialVideo').onclick = () => { closeAnMenu(); window.open('/tutorial.html', '_blank'); };
 
   document.getElementById('btnRulersHud').onclick = () => {
     state.showRulers = !state.showRulers;

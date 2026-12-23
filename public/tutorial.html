@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#101216" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>AnimCraft Studio Pro — 9-Min Hindi Tutorial Video</title>
+  <style>
+    :root {
+      --bg: #0f1218; --card: #191e28; --elev: #232a38; --border: #2f384a;
+      --text: #eef2f7; --muted: #9aa5b8; --blue: #3b82f6; --cyan: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); padding: 14px; line-height: 1.45;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; background: var(--card); border: 1px solid var(--border);
+      padding: 12px 14px; border-radius: 14px;
+    }
+    .title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
+      border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none;
+      color: var(--text); background: var(--elev); border: 1px solid var(--border); cursor: pointer;
+    }
+    .btn.primary { background: var(--blue); border-color: #60a5fa; color: #fff; }
+    .player-card {
+      background: #000; border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    }
+    video { width: 100%; display: block; aspect-ratio: 16 / 9; background: #000; }
+    .chapters {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .chapters h2 { margin: 0 0 10px; font-size: 14px; color: var(--cyan); }
+    .chap-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+    }
+    .chap-btn {
+      display: flex; align-items: flex-start; gap: 10px; text-align: left;
+      background: var(--elev); border: 1px solid var(--border); color: var(--text);
+      padding: 10px; border-radius: 10px; cursor: pointer; font-family: inherit;
+    }
+    .chap-btn:hover, .chap-btn.active { border-color: var(--cyan); background: #263144; }
+    .chap-time {
+      font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; font-weight: 700;
+      color: var(--cyan); background: rgba(56,189,248,0.14); padding: 3px 6px; border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .chap-txt { font-size: 12.5px; font-weight: 600; }
+    .chap-sub { font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="title">🎬 AnimCraft Studio Pro — Full 9-Min Hindi Masterclass</div>
+      <div class="btns">
+        <a class="btn primary" href="/videos/animcraft_pro_9min_masterclass.mp4" download="AnimCraft_Studio_Pro_9Min_Tutorial.mp4">⬇ Download MP4 (14.5 MB)</a>
+        <a class="btn" href="/">← Open Studio App</a>
+      </div>
+    </header>
+
+    <div class="player-card">
+      <video id="vid" controls playsinline preload="metadata" src="/videos/animcraft_pro_9min_masterclass.mp4"></video>
+    </div>
+
+    <section class="chapters">
+      <h2>Chapters (Tap karke seedhe us part par jump karein)</h2>
+      <div class="chap-grid" id="chapGrid"></div>
+    </section>
+  </div>
+
+  <script>
+    const CHAPTERS = [
+      [0, '0:00', 'Intro & Full Overview', 'Drawing, Rigging, Pro Panel & VFX'],
+      [34, '0:34', 'Stage & Trace Reference', '1080p/4K + 35% Dim Trace Layer'],
+      [71, '1:11', 'Character Drawing & Snap', 'Line/Pen Snap, Smooth & Straighten'],
+      [109, '1:49', 'Gradient Bucket & Eyedropper', 'Angle Slider, 2D Presets & Copy Style'],
+      [147, '2:27', '4K Body Parts & Rig Tree', 'HD PNG Import + Hierarchy (↳)'],
+      [186, '3:06', 'Pivot Snap & Bone Triangles', '1-Tap Pivots + Tapered IK Bones (M)'],
+      [223, '3:43', 'Generators & Frame Picker', '+8f Mouth, +6f Eyes, +5f Turnaround'],
+      [265, '4:25', 'Symbol Edit-in-Place', 'Dimmed Parent Context (Ctx: ON/OFF)'],
+      [299, '4:59', 'Layer Masking (Mask Above)', 'Eyeball Pupil & Reveal Cutouts'],
+      [325, '5:25', 'Eye-Blink Inserter Pro', 'Half-Blink + Natural Intervals'],
+      [359, '5:59', 'Keyframe Gap Manager', 'On 2s/3s, +Gap, Bake & Sync Sym'],
+      [391, '6:31', 'Action Presets & Bounce', 'Talk, Breathe, Axe/Dig, Swim, Shadow'],
+      [421, '7:01', 'Auto Lip-Sync & Story', 'Audio Waveform + Raju Story Play'],
+      [465, '7:45', 'VFX Layers & 4K Export', 'Rain, Sparkles, Day→Night & MP4/GIF'],
+      [492, '8:12', 'Outro & Cloud Sync', 'Save & Mobile Shortcut Tips']
+    ];
+    const vid = document.getElementById('vid');
+    const grid = document.getElementById('chapGrid');
+    const btns = [];
+    CHAPTERS.forEach(([sec, time, title, sub]) => {
+      const b = document.createElement('button');
+      b.className = 'chap-btn';
+      b.innerHTML = `<span class="chap-time">${time}</span><div><div class="chap-txt">${title}</div><div class="chap-sub">${sub}</div></div>`;
+      b.onclick = () => {
+        vid.currentTime = sec;
+        vid.play().catch(() => {});
+      };
+      btns.push({ sec, b });
+      grid.appendChild(b);
+    });
+    vid.addEventListener('timeupdate', () => {
+      const t = vid.currentTime;
+      let cur = 0;
+      btns.forEach((c, idx) => { if (t >= c.sec) cur = idx; });
+      btns.forEach((c, idx) => c.b.classList.toggle('active', idx === cur));
+    });
+  </script>
+</body>
+</html>
