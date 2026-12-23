@@ -651,6 +651,8 @@
         <div class="layers-header">
           <span>Layers</span>
           <div class="layers-header-btns">
+            <button class="mini-icon-btn" id="btnAllEye" title="Toggle All Layers Visible">👁</button>
+            <button class="mini-icon-btn" id="btnAllLock" title="Toggle All Layers Lock">🔒</button>
             <button class="mini-icon-btn" id="btnAddLayerMenu" title="Add Layer / Folder">+</button>
             <button class="mini-icon-btn" id="btnDupLayer" title="Duplicate Layer">⧉</button>
             <button class="mini-icon-btn" id="btnLayerUp" title="Move Up">↑</button>
@@ -676,10 +678,14 @@
         <button class="mini-icon-btn" id="tlStepFwdBtn" title="Step Forward">▶</button>
         <button class="mini-icon-btn" id="tlLastBtn" title="Last Frame">▶|</button>
       </div>
-      <div style="font-family:var(--font-mono);display:flex;gap:10px;">
+      <div style="font-family:var(--font-mono);display:flex;gap:8px;align-items:center;">
         <span id="tlFrameNum">F 1</span>
         <span id="tlFpsNum">24.00 fps</span>
         <span id="tlTimecode">0.0 s</span>
+      </div>
+      <div class="hide-xs" style="display:flex;align-items:center;gap:4px;">
+        <span style="font-size:10px;">Frame Size</span>
+        <input id="tlZoomRange" type="range" min="14" max="34" value="22" style="width:68px;accent-color:var(--accent);" title="Timeline Frame Width" />
       </div>
     </div>
   </section>
@@ -1562,17 +1568,18 @@
       if (blank) { span.items = []; span.tweenType = 'none'; }
       return true;
     }
+    const sourceItems = blank ? [] : deepClone(getItemsAtFrame(layer, frame, getActiveLayers()));
     const oldEnd = span.endFrame;
     span.endFrame = frame - 1;
     const newSpan = {
       id: uid('sp'),
       startFrame: frame,
       endFrame: oldEnd,
-      tweenType: 'none',
+      tweenType: span.tweenType || 'none',
       ease: span.ease || 'linear',
       motionCtrl: null,
       orientToPath: false,
-      items: blank ? [] : deepClone(span.items),
+      items: sourceItems,
       cam: span.cam ? deepClone(span.cam) : undefined
     };
     layer.spans.splice(index + 1, 0, newSpan);
@@ -1584,7 +1591,8 @@
     if (!layer) return null;
     const info = getSpanAt(layer, state.currentFrame);
     if (!info) return null;
-    if (autoSplit && state.autoKey && state.currentFrame > info.span.startFrame) {
+    const hasTween = info.span.tweenType && info.span.tweenType !== 'none';
+    if (autoSplit && state.currentFrame > info.span.startFrame && (state.autoKey || hasTween)) {
       splitSpanAt(layer, state.currentFrame, false);
       return getSpanAt(layer, state.currentFrame);
     }
@@ -2704,6 +2712,14 @@
   /* =========================================================================
      HIT TESTING, GAP-CLOSING PAINT BUCKET & MAGIC WAND
      ========================================================================= */
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-6) return Math.hypot(px - x1, py - y1);
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
   function hitTestItem(item, items, stageX, stageY) {
     if (item.type === 'eraser') return false;
     const mat = getItemWorldMatrix(item, items);
@@ -2713,8 +2729,10 @@
     if (local.x < b.minX - pad || local.x > b.maxX + pad || local.y < b.minY - pad || local.y > b.maxY + pad) return false;
     if (item.type === 'path' && !item.closed) {
       const tol = Math.max(14 / state.view.zoom, (item.strokeWidth || 6) / 2 + 8);
-      for (const p of item.points) {
-        if (Math.hypot(local.x - p.x, local.y - p.y) <= tol) return true;
+      const pts = item.points || [];
+      if (pts.length === 1) return Math.hypot(local.x - pts[0].x, local.y - pts[0].y) <= tol;
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (distToSegment(local.x, local.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= tol) return true;
       }
       return false;
     }
@@ -2722,10 +2740,23 @@
   }
 
   function findTopItemAt(layer, frame, sx, sy) {
-    const info = getSpanAt(layer, frame);
-    if (!info) return null;
-    for (let i = info.span.items.length - 1; i >= 0; i--) {
-      if (hitTestItem(info.span.items[i], info.span.items, sx, sy)) return info.span.items[i];
+    if (!layer || !layer.visible || layer.locked || layer.type === 'folder' || layer.type === 'camera' || layer.type === 'audio') return null;
+    const items = getItemsAtFrame(layer, frame, getActiveLayers());
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (hitTestItem(items[i], items, sx, sy)) return items[i];
+    }
+    return null;
+  }
+
+  function findTopItemAcrossLayers(sx, sy) {
+    const layers = getActiveLayers();
+    const cur = layers[state.activeLayerIdx];
+    const curHit = findTopItemAt(cur, state.currentFrame, sx, sy);
+    if (curHit) return { hit: curHit, layerIdx: state.activeLayerIdx };
+    for (let idx = 0; idx < layers.length; idx++) {
+      if (idx === state.activeLayerIdx) continue;
+      const h = findTopItemAt(layers[idx], state.currentFrame, sx, sy);
+      if (h) return { hit: h, layerIdx: idx };
     }
     return null;
   }
@@ -3002,11 +3033,16 @@
 
     // SELECTION & DIRECT CURVE BENDING (V)
     if (state.tool === 'select') {
-      const hit = findTopItemAt(layer, state.currentFrame, stPt.x, stPt.y);
-      if (hit) {
+      const found = findTopItemAcrossLayers(stPt.x, stPt.y);
+      if (found) {
+        if (found.layerIdx !== state.activeLayerIdx) {
+          state.activeLayerIdx = found.layerIdx;
+          renderTimeline();
+        }
+        const hit = found.hit;
         if (!state.selectedItemIds.includes(hit.id)) state.selectedItemIds = [hit.id];
         const nowTap = performance.now();
-        const isDoubleTap = (nowTap - lastTapTime < 380 && lastTapItemId === hit.id) || e.detail >= 2;
+        const isDoubleTap = (nowTap - lastTapTime < 420 && lastTapItemId === hit.id) || e.detail >= 2;
         lastTapTime = nowTap;
         lastTapItemId = hit.id;
         // Double-tap Symbol -> Enter Symbol Editing Mode!
@@ -3025,11 +3061,10 @@
             }
           }
         }
-        const info = getActiveSpanInfo(true);
-        const liveSel = info.span.items.filter(i => state.selectedItemIds.includes(i.id));
         pointerOp = {
           mode: 'drag',
-          items: liveSel.map(it => ({ it, ox: it.x, oy: it.y })),
+          lazySplit: true,
+          items: null,
           startStage: stPt
         };
         renderOverlay(); updateInspector();
@@ -3066,39 +3101,52 @@
           pointerOp = { mode: 'trans3d', item: sel.item, startStage: stPt, ox: sel.item.x, oy: sel.item.y, oz: sel.item.zDepth || 0 };
           return;
         }
+        const getLive = () => {
+          const liveInfo = getActiveSpanInfo(true);
+          return (liveInfo && liveInfo.span.items.find(i => i.id === sel.item.id)) || sel.item;
+        };
         const h = getTransformHandlesCss(sel.item, sel.items);
         if (Math.hypot(cssX - h.pivotCss.x, cssY - h.pivotCss.y) <= 14) {
-          pointerOp = { mode: 'pivot', item: sel.item, startStage: stPt, ox: sel.item.pivotX || 0, oy: sel.item.pivotY || 0 };
+          const live = getLive();
+          pointerOp = { mode: 'pivot', item: live, startStage: stPt, ox: live.pivotX || 0, oy: live.pivotY || 0 };
           return;
         }
         if (Math.hypot(cssX - h.rotHandleCss.x, cssY - h.rotHandleCss.y) <= 16) {
-          const mat = getItemWorldMatrix(sel.item, sel.items);
-          const piv = mat.transformPoint(new DOMPoint(sel.item.pivotX || 0, sel.item.pivotY || 0));
-          pointerOp = { mode: 'rotate', item: sel.item, piv, startAng: Math.atan2(stPt.y - piv.y, stPt.x - piv.x), origRot: sel.item.rotation || 0 };
+          const live = getLive();
+          const mat = getItemWorldMatrix(live, sel.items);
+          const piv = mat.transformPoint(new DOMPoint(live.pivotX || 0, live.pivotY || 0));
+          pointerOp = { mode: 'rotate', item: live, piv, startAng: Math.atan2(stPt.y - piv.y, stPt.x - piv.x), origRot: live.rotation || 0 };
           return;
         }
         for (const c of h.cornersCss) {
           if (Math.hypot(cssX - c.x, cssY - c.y) <= 16) {
-            const mat = getItemWorldMatrix(sel.item, sel.items);
-            const piv = mat.transformPoint(new DOMPoint(sel.item.pivotX || 0, sel.item.pivotY || 0));
-            pointerOp = { mode: 'scale', item: sel.item, piv, startDist: Math.hypot(stPt.x - piv.x, stPt.y - piv.y) || 1, sx: sel.item.scaleX ?? 1, sy: sel.item.scaleY ?? 1 };
+            const live = getLive();
+            const mat = getItemWorldMatrix(live, sel.items);
+            const piv = mat.transformPoint(new DOMPoint(live.pivotX || 0, live.pivotY || 0));
+            pointerOp = { mode: 'scale', item: live, piv, startDist: Math.hypot(stPt.x - piv.x, stPt.y - piv.y) || 1, sx: live.scaleX ?? 1, sy: live.scaleY ?? 1 };
             return;
           }
         }
         for (const em of h.edgeMidsCss) {
           if (Math.hypot(cssX - em.x, cssY - em.y) <= 15) {
-            pointerOp = { mode: 'skew', item: sel.item, edge: em.key, startStage: stPt, sx: sel.item.skewX || 0, sy: sel.item.skewY || 0 };
+            const live = getLive();
+            const mat = getItemWorldMatrix(live, sel.items);
+            const piv = mat.transformPoint(new DOMPoint(live.pivotX || 0, live.pivotY || 0));
+            pointerOp = { mode: 'scale1d', item: live, edge: em.key, piv, startStage: stPt, sx: live.scaleX ?? 1, sy: live.scaleY ?? 1 };
             return;
           }
         }
       }
-      const hit = findTopItemAt(layer, state.currentFrame, stPt.x, stPt.y);
+      const found = findTopItemAcrossLayers(stPt.x, stPt.y);
+      if (found && found.layerIdx !== state.activeLayerIdx) {
+        state.activeLayerIdx = found.layerIdx;
+        renderTimeline();
+      }
+      const hit = found ? found.hit : null;
       state.selectedItemIds = hit ? [hit.id] : [];
       renderOverlay(); updateInspector();
       if (hit) {
-        getActiveSpanInfo(true);
-        const live = getActiveSpanInfo(false).span.items.find(i => i.id === hit.id);
-        if (live) pointerOp = { mode: 'drag', items: [{ it: live, ox: live.x, oy: live.y }], startStage: stPt };
+        pointerOp = { mode: 'drag', lazySplit: true, items: null, startStage: stPt };
       }
       return;
     }
@@ -3486,6 +3534,14 @@
     }
     if (pointerOp.mode === 'drag') {
       const dx = stPt.x - pointerOp.startStage.x, dy = stPt.y - pointerOp.startStage.y;
+      if (pointerOp.lazySplit && !pointerOp.items) {
+        if (Math.hypot(dx, dy) <= 2 / state.view.zoom) return;
+        const info = getActiveSpanInfo(true);
+        const liveSel = info ? info.span.items.filter(i => state.selectedItemIds.includes(i.id)) : [];
+        pointerOp.items = liveSel.map(it => ({ it, ox: it.x, oy: it.y }));
+        renderTimeline();
+      }
+      if (!pointerOp.items || !pointerOp.items.length) return;
       const sel = getSelectedItemsContext();
       for (const pair of pointerOp.items) {
         if (pair.it.parentId && state.tool === 'select') {
@@ -3510,6 +3566,18 @@
       const f = clamp(Math.hypot(stPt.x - pointerOp.piv.x, stPt.y - pointerOp.piv.y) / pointerOp.startDist, 0.08, 12);
       pointerOp.item.scaleX = Number((pointerOp.sx * f).toFixed(3));
       pointerOp.item.scaleY = Number((pointerOp.sy * f).toFixed(3));
+      renderStage(); return;
+    }
+    if (pointerOp.mode === 'scale1d') {
+      if (pointerOp.edge === 'e' || pointerOp.edge === 'w') {
+        const d0 = Math.max(8, Math.abs(pointerOp.startStage.x - pointerOp.piv.x));
+        const d1 = Math.max(4, Math.abs(stPt.x - pointerOp.piv.x));
+        pointerOp.item.scaleX = Number(clamp(pointerOp.sx * (d1 / d0), 0.08, 12).toFixed(3));
+      } else {
+        const d0 = Math.max(8, Math.abs(pointerOp.startStage.y - pointerOp.piv.y));
+        const d1 = Math.max(4, Math.abs(stPt.y - pointerOp.piv.y));
+        pointerOp.item.scaleY = Number(clamp(pointerOp.sy * (d1 / d0), 0.08, 12).toFixed(3));
+      }
       renderStage(); return;
     }
     if (pointerOp.mode === 'skew') {
@@ -3636,9 +3704,9 @@
     }
 
     if (op.mode === 'marquee' || op.mode === 'lasso') {
-      const info = getSpanAt(getActiveLayer(), state.currentFrame);
-      if (info && lassoPoints.length >= 3) {
-        state.selectedItemIds = info.span.items.filter(it => it.type !== 'eraser' && pointInPolygon(it.x, it.y, lassoPoints)).map(i => i.id);
+      const items = getItemsAtFrame(getActiveLayer(), state.currentFrame, getActiveLayers());
+      if (items.length && lassoPoints.length >= 3) {
+        state.selectedItemIds = items.filter(it => it.type !== 'eraser' && pointInPolygon(it.x, it.y, lassoPoints)).map(i => i.id);
       }
       lassoPoints = []; renderOverlay(); updateInspector(); return;
     }
@@ -3656,7 +3724,8 @@
       renderStage(); return;
     }
 
-    if (['drag','bendline','rotate','scale','skew','pivot','rot3d','trans3d','gradcenter','gradangle','anchor','penhandle','width','warppin','camera','motionctrl'].includes(op.mode)) {
+    if (['drag','bendline','rotate','scale','scale1d','skew','pivot','rot3d','trans3d','gradcenter','gradangle','anchor','penhandle','width','warppin','camera','motionctrl'].includes(op.mode)) {
+      if (op.mode === 'drag' && op.lazySplit && !op.items) { renderOverlay(); updateInspector(); return; }
       pushHistory(); renderStage(); updateInspector(); return;
     }
 
@@ -3706,6 +3775,31 @@
     state.view.zoom = clamp(state.view.zoom * (e.deltaY < 0 ? 1.1 : 0.9), 0.1, 8);
     renderStage();
   }, { passive: false });
+
+  stageWrap.addEventListener('dblclick', (e) => {
+    if (!['select', 'transform', 'subselect'].includes(state.tool)) return;
+    const layer = getActiveLayer();
+    if (!layer || layer.locked || layer.type === 'folder') return;
+    const stPt = screenToStage(e.clientX, e.clientY);
+    const hit = findTopItemAt(layer, state.currentFrame, stPt.x, stPt.y);
+    if (hit && hit.type === 'symbol') {
+      state.selectedItemIds = [hit.id];
+      document.getElementById('btnEditSymbol').click();
+      return;
+    }
+    if (hit && hit.type === 'text') {
+      const info = getActiveSpanInfo(true);
+      const live = info && info.span.items.find(i => i.id === hit.id);
+      if (live) {
+        const nextTxt = prompt('Edit Text:', live.text || '');
+        if (nextTxt !== null) { live.text = nextTxt; pushHistory(); renderStage(); updateInspector(); }
+      }
+      return;
+    }
+    if (!hit && state.editStack.length > 0) {
+      document.getElementById('btnExitSymbol').click();
+    }
+  });
 
   /* =========================================================================
      SYMBOLS & NESTED TIMELINE (F8)
@@ -4131,16 +4225,20 @@
       if (sel.item) {
         const it = sel.item;
         const symObj = it.type === 'symbol' ? state.project.symbols.find(s => s.id === it.symbolId) : null;
+        const b = getItemLocalBounds(it);
+        const curW = Math.max(1, Math.round((b.maxX - b.minX) * Math.abs(it.scaleX ?? 1)));
+        const curH = Math.max(1, Math.round((b.maxY - b.minY) * Math.abs(it.scaleY ?? 1)));
         body.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-weight:700;">${symObj ? `${symObj.kind.toUpperCase()}: ${symObj.name}` : it.type.toUpperCase()}</span>
             ${it.type === 'symbol' ? `<button class="pill-btn" id="ipSwapSymBtn">Swap...</button>` : ''}
           </div>
+          ${it.type === 'symbol' ? `<div class="field"><label>Instance Name</label><input id="ipInstName" type="text" class="input" placeholder="e.g. character_1" value="${it.instanceName || ''}"></div>` : ''}
           <div class="field-grid">
             <div class="field"><label>X</label><input id="ipX" type="number" class="input" value="${Math.round(it.x)}"></div>
             <div class="field"><label>Y</label><input id="ipY" type="number" class="input" value="${Math.round(it.y)}"></div>
-            <div class="field"><label>Scale X</label><input id="ipSX" type="number" step="0.1" class="input" value="${it.scaleX ?? 1}"></div>
-            <div class="field"><label>Scale Y</label><input id="ipSY" type="number" step="0.1" class="input" value="${it.scaleY ?? 1}"></div>
+            <div class="field"><label>W (px)</label><input id="ipW" type="number" min="1" class="input" value="${curW}"></div>
+            <div class="field"><label>H (px)</label><input id="ipH" type="number" min="1" class="input" value="${curH}"></div>
             <div class="field"><label>Rotate °</label><input id="ipRot" type="number" class="input" value="${Math.round((it.rotation || 0) * 180 / Math.PI)}"></div>
             <div class="field"><label>Opacity</label><input id="ipOp" type="number" step="0.1" min="0" max="1" class="input" value="${it.opacity ?? 1}"></div>
           </div>
@@ -4171,25 +4269,35 @@
           ` : ''}
           <button class="pill-btn primary" id="ipApplyBtn">Apply Properties</button>
         `;
+        const getLiveIt = () => {
+          const liveInfo = getActiveSpanInfo(true);
+          return (liveInfo && liveInfo.span.items.find(x => x.id === it.id)) || it;
+        };
         if (it.type === 'symbol') {
-          body.querySelector('#ipSwapSymBtn').onclick = () => openSwapSymbol(it);
-          body.querySelector('#ipFramePickerBtn').onclick = () => openFramePicker(it);
+          body.querySelector('#ipSwapSymBtn').onclick = () => openSwapSymbol(getLiveIt());
+          body.querySelector('#ipFramePickerBtn').onclick = () => openFramePicker(getLiveIt());
         }
         body.querySelector('#ipApplyBtn').onclick = () => {
-          it.x = Number(body.querySelector('#ipX').value) || 0;
-          it.y = Number(body.querySelector('#ipY').value) || 0;
-          it.scaleX = Number(body.querySelector('#ipSX').value) || 1;
-          it.scaleY = Number(body.querySelector('#ipSY').value) || 1;
-          it.rotation = ((Number(body.querySelector('#ipRot').value) || 0) * Math.PI) / 180;
-          it.opacity = clamp(Number(body.querySelector('#ipOp').value) || 1, 0, 1);
-          if (it.type === 'symbol') {
-            it.colorEffect = body.querySelector('#ipColorEff').value;
-            it.effectVal = Number(body.querySelector('#ipEffVal').value) || 0;
-            it.effectColor = body.querySelector('#ipEffCol').value;
-            it.playbackMode = body.querySelector('#ipSymMode').value;
-            it.firstFrame = Math.max(1, Number(body.querySelector('#ipFirstFrame').value) || 1);
+          const live = getLiveIt();
+          live.x = Number(body.querySelector('#ipX').value) || 0;
+          live.y = Number(body.querySelector('#ipY').value) || 0;
+          const nw = Math.max(1, Number(body.querySelector('#ipW').value) || curW);
+          const nh = Math.max(1, Number(body.querySelector('#ipH').value) || curH);
+          const baseW = Math.max(1, b.maxX - b.minX);
+          const baseH = Math.max(1, b.maxY - b.minY);
+          if (nw !== curW) live.scaleX = Number((((live.scaleX ?? 1) < 0 ? -1 : 1) * (nw / baseW)).toFixed(3));
+          if (nh !== curH) live.scaleY = Number((((live.scaleY ?? 1) < 0 ? -1 : 1) * (nh / baseH)).toFixed(3));
+          live.rotation = ((Number(body.querySelector('#ipRot').value) || 0) * Math.PI) / 180;
+          live.opacity = clamp(Number(body.querySelector('#ipOp').value) || 1, 0, 1);
+          if (live.type === 'symbol') {
+            live.instanceName = (body.querySelector('#ipInstName').value || '').trim();
+            live.colorEffect = body.querySelector('#ipColorEff').value;
+            live.effectVal = Number(body.querySelector('#ipEffVal').value) || 0;
+            live.effectColor = body.querySelector('#ipEffCol').value;
+            live.playbackMode = body.querySelector('#ipSymMode').value;
+            live.firstFrame = Math.max(1, Number(body.querySelector('#ipFirstFrame').value) || 1);
           }
-          pushHistory(); renderStage(); showToast('Updated Properties');
+          pushHistory(); renderStage(); updateInspector(); showToast('Updated Properties');
         };
       } else {
         const info = getSpanAt(getActiveLayer(), state.currentFrame);
@@ -4234,62 +4342,90 @@
       const previewBox = document.createElement('div');
       previewBox.className = 'lib-preview-box';
       previewBox.innerHTML = activeSym ? `<img src="${renderSymbolFrameDataUrl(activeSym, 1, 120)}">` : `<span style="color:#64748b;font-size:11px;">No Preview</span>`;
+
+      const searchInp = document.createElement('input');
+      searchInp.type = 'search';
+      searchInp.className = 'input';
+      searchInp.placeholder = '🔍 Search Library...';
+      searchInp.value = state.libSearch || '';
+
       const topActions = document.createElement('div');
       topActions.style.cssText = 'display:flex;gap:6px;';
       const impBtn = document.createElement('button');
       impBtn.className = 'pill-btn primary'; impBtn.style.flex = '1'; impBtn.textContent = '+ Import Image';
       impBtn.onclick = () => document.getElementById('importImageInput').click();
       topActions.appendChild(impBtn);
-      body.append(previewBox, topActions);
+      body.append(previewBox, searchInp, topActions);
 
-      if (!syms.length) {
-        const msg = document.createElement('div');
-        msg.style.cssText = 'color:var(--text-muted);line-height:1.45;';
-        msg.innerHTML = 'No Symbols yet. Select any drawing and tap <b>Sym (F8)</b> or import an image!';
-        body.appendChild(msg);
-        return;
-      }
-      const countLbl = document.createElement('div');
-      countLbl.style.cssText = 'font-size:10.5px;color:var(--text-muted);';
-      countLbl.textContent = `${syms.length} item(s) in Library`;
-      body.appendChild(countLbl);
+      const listWrap = document.createElement('div');
+      listWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+      body.appendChild(listWrap);
 
-      syms.forEach(sym => {
-        const card = document.createElement('div');
-        card.className = 'list-card' + (activeSym && activeSym.id === sym.id ? ' current' : '');
-        card.onclick = () => { state.selectedLibSymbolId = sym.id; updateInspector(); };
-        card.innerHTML = `<div style="flex:1;min-width:0;"><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📁 ${sym.name}</div><div style="font-size:10px;color:var(--text-muted);">${sym.kind.toUpperCase()} • ${sym.totalFrames}f</div></div>`;
-        const addBtn = document.createElement('button');
-        addBtn.className = 'pill-btn primary'; addBtn.textContent = '+ Stage';
-        addBtn.onclick = (e) => {
-          e.stopPropagation();
-          const info = getActiveSpanInfo(true);
-          if (info) {
-            const inst = {
-              id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id,
-              playbackMode: 'loop', firstFrame: 1,
-              x: state.project.width / 2, y: state.project.height / 2,
-              scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
-              opacity: 1, pivotX: 0, pivotY: 0, parentId: null
-            };
-            info.span.items.push(inst);
-            state.selectedItemIds = [inst.id];
-            pushHistory(); renderStage(); showToast(`Added "${sym.name}"`);
-          }
-        };
-        const editBtn = document.createElement('button');
-        editBtn.className = 'pill-btn'; editBtn.textContent = 'Edit';
-        editBtn.onclick = (e) => { e.stopPropagation(); enterSymbolEdit({ symbolId: sym.id }); };
-        card.append(addBtn, editBtn);
-        body.appendChild(card);
-      });
+      const renderLibList = () => {
+        listWrap.innerHTML = '';
+        const q = (state.libSearch || '').trim().toLowerCase();
+        const filtered = q ? syms.filter(s => s.name.toLowerCase().includes(q) || s.kind.toLowerCase().includes(q)) : syms;
+        if (!filtered.length) {
+          const msg = document.createElement('div');
+          msg.style.cssText = 'color:var(--text-muted);line-height:1.45;';
+          msg.innerHTML = syms.length ? 'No matching symbols.' : 'No Symbols yet. Select any drawing and tap <b>Sym (F8)</b> or import an image!';
+          listWrap.appendChild(msg);
+          return;
+        }
+        const countLbl = document.createElement('div');
+        countLbl.style.cssText = 'font-size:10.5px;color:var(--text-muted);';
+        countLbl.textContent = `${filtered.length} item(s) in Library`;
+        listWrap.appendChild(countLbl);
+
+        filtered.forEach(sym => {
+          const card = document.createElement('div');
+          card.className = 'list-card' + (activeSym && activeSym.id === sym.id ? ' current' : '');
+          card.onclick = () => { state.selectedLibSymbolId = sym.id; updateInspector(); };
+          card.innerHTML = `<div style="flex:1;min-width:0;"><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📁 ${sym.name}</div><div style="font-size:10px;color:var(--text-muted);">${sym.kind.toUpperCase()} • ${sym.totalFrames}f</div></div>`;
+          const addBtn = document.createElement('button');
+          addBtn.className = 'pill-btn primary'; addBtn.textContent = '+ Stage';
+          addBtn.onclick = (e) => {
+            e.stopPropagation();
+            const info = getActiveSpanInfo(true);
+            if (info) {
+              const inst = {
+                id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id,
+                playbackMode: 'loop', firstFrame: 1,
+                x: state.project.width / 2, y: state.project.height / 2,
+                scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0,
+                opacity: 1, pivotX: 0, pivotY: 0, parentId: null
+              };
+              info.span.items.push(inst);
+              state.selectedItemIds = [inst.id];
+              pushHistory(); renderStage(); showToast(`Added "${sym.name}"`);
+            }
+          };
+          const editBtn = document.createElement('button');
+          editBtn.className = 'pill-btn'; editBtn.textContent = 'Edit';
+          editBtn.onclick = (e) => { e.stopPropagation(); enterSymbolEdit({ symbolId: sym.id }); };
+          const delBtn = document.createElement('button');
+          delBtn.className = 'pill-btn'; delBtn.textContent = '×'; delBtn.title = 'Delete Symbol';
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            const i = state.project.symbols.findIndex(s => s.id === sym.id);
+            if (i >= 0) { state.project.symbols.splice(i, 1); pushHistory(); updateInspector(); showToast('Deleted Symbol'); }
+          };
+          card.append(addBtn, editBtn, delBtn);
+          listWrap.appendChild(card);
+        });
+      };
+      searchInp.oninput = () => { state.libSearch = searchInp.value; renderLibList(); };
+      renderLibList();
     }
 
     if (state.inspectorTab === 'align') {
       const sel = getSelectedItemsContext();
       const prim = sel.selected[0];
+      const primB = prim ? getItemLocalBounds(prim) : null;
+      const primW = primB ? Math.round((primB.maxX - primB.minX) * Math.abs(prim.scaleX ?? 1)) : 0;
+      const primH = primB ? Math.round((primB.maxY - primB.minY) * Math.abs(prim.scaleY ?? 1)) : 0;
       body.innerHTML = `
-        <div style="font-weight:700;">Align & Distribute</div>
+        <div style="font-weight:700;">Align</div>
         <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
           <input type="checkbox" id="alToStage" ${state.alignToStage ? 'checked' : ''}/> Align to Stage
         </label>
@@ -4301,30 +4437,51 @@
           <button class="align-btn" data-al="centerV">↕ Middle</button>
           <button class="align-btn" data-al="bottom">⤓ Bottom</button>
         </div>
-        <div style="font-weight:700;margin-top:4px;">Transform</div>
+        <div style="font-weight:700;margin-top:2px;">Distribute & Space</div>
         <div class="align-grid">
+          <button class="align-btn" data-dist="x">Dist H</button>
+          <button class="align-btn" data-dist="y">Dist V</button>
+          <button class="align-btn" data-dist="spaceH">Space H</button>
+          <button class="align-btn" data-dist="matchW">Match W</button>
+          <button class="align-btn" data-dist="matchH">Match H</button>
+          <button class="align-btn" data-dist="matchWH">Match W&H</button>
+        </div>
+        <div style="font-weight:700;margin-top:2px;">Transform</div>
+        <div class="field-grid">
+          <div class="field"><label>Scale X %</label><input id="trSX" type="number" class="input" value="${prim ? Math.round((prim.scaleX ?? 1) * 100) : 100}"></div>
+          <div class="field"><label>Scale Y %</label><input id="trSY" type="number" class="input" value="${prim ? Math.round((prim.scaleY ?? 1) * 100) : 100}"></div>
+          <div class="field"><label>Rotate °</label><input id="trRot" type="number" class="input" value="${prim ? Math.round((prim.rotation || 0) * 180 / Math.PI) : 0}"></div>
+          <div class="field"><label>Skew X °</label><input id="trSkX" type="number" class="input" value="${prim ? Math.round((prim.skewX || 0) * 45) : 0}"></div>
+        </div>
+        <div class="align-grid">
+          <button class="align-btn" id="trApply">Apply</button>
           <button class="align-btn" id="trFlipH">Flip H ↔</button>
           <button class="align-btn" id="trFlipV">Flip V ↕</button>
-          <button class="align-btn" id="trReset">Reset ⟲</button>
+          <button class="align-btn" id="trReset" style="grid-column:span 3;">Reset Transform ⟲</button>
         </div>
-        <div style="font-weight:700;margin-top:4px;">Info</div>
+        <div style="font-weight:700;margin-top:2px;">Info</div>
         <div style="font-family:var(--font-mono);font-size:11px;background:var(--bg-app);padding:8px;border-radius:6px;border:1px solid var(--border);">
           Cursor X: ${state.cursorStagePos.x} | Y: ${state.cursorStagePos.y}<br>
-          ${prim ? `Sel X: ${Math.round(prim.x)} | Y: ${Math.round(prim.y)}` : 'No object selected'}
+          ${prim ? `Sel X: ${Math.round(prim.x)} | Y: ${Math.round(prim.y)}<br>W: ${primW} | H: ${primH}` : 'No object selected'}
         </div>
       `;
+      const getLiveSel = () => {
+        const info = getActiveSpanInfo(true);
+        return info ? info.span.items.filter(i => state.selectedItemIds.includes(i.id)) : [];
+      };
       body.querySelector('#alToStage').onchange = (e) => { state.alignToStage = e.target.checked; };
       body.querySelectorAll('[data-al]').forEach(b => {
         b.onclick = () => {
-          if (!sel.selected.length) { showToast('Select object(s) first'); return; }
+          const liveSel = getLiveSel();
+          if (!liveSel.length) { showToast('Select object(s) first'); return; }
           const W = state.project.width, H = state.project.height;
           let minX = 0, maxX = W, minY = 0, maxY = H;
-          if (!state.alignToStage && sel.selected.length > 1) {
-            minX = Math.min(...sel.selected.map(i => i.x)); maxX = Math.max(...sel.selected.map(i => i.x));
-            minY = Math.min(...sel.selected.map(i => i.y)); maxY = Math.max(...sel.selected.map(i => i.y));
+          if (!state.alignToStage && liveSel.length > 1) {
+            minX = Math.min(...liveSel.map(i => i.x)); maxX = Math.max(...liveSel.map(i => i.x));
+            minY = Math.min(...liveSel.map(i => i.y)); maxY = Math.max(...liveSel.map(i => i.y));
           }
           const cmd = b.dataset.al;
-          sel.selected.forEach(it => {
+          liveSel.forEach(it => {
             if (cmd === 'left') it.x = minX + 40;
             else if (cmd === 'centerH') it.x = (minX + maxX) / 2;
             else if (cmd === 'right') it.x = maxX - 40;
@@ -4332,20 +4489,62 @@
             else if (cmd === 'centerV') it.y = (minY + maxY) / 2;
             else if (cmd === 'bottom') it.y = maxY - 40;
           });
-          pushHistory(); renderStage(); showToast(`Aligned ${cmd}`);
+          pushHistory(); renderStage(); updateInspector(); showToast(`Aligned ${cmd}`);
         };
       });
+      body.querySelectorAll('[data-dist]').forEach(b => {
+        b.onclick = () => {
+          const liveSel = getLiveSel();
+          if (liveSel.length < 2) { showToast('Select 2+ objects'); return; }
+          const cmd = b.dataset.dist;
+          if (cmd === 'x' || cmd === 'spaceH') {
+            const sorted = [...liveSel].sort((a, c) => a.x - c.x);
+            const minX = state.alignToStage ? 40 : sorted[0].x;
+            const maxX = state.alignToStage ? state.project.width - 40 : sorted[sorted.length - 1].x;
+            sorted.forEach((it, idx) => { it.x = Math.round(minX + ((maxX - minX) * idx) / (sorted.length - 1)); });
+          } else if (cmd === 'y') {
+            const sorted = [...liveSel].sort((a, c) => a.y - c.y);
+            const minY = state.alignToStage ? 40 : sorted[0].y;
+            const maxY = state.alignToStage ? state.project.height - 40 : sorted[sorted.length - 1].y;
+            sorted.forEach((it, idx) => { it.y = Math.round(minY + ((maxY - minY) * idx) / (sorted.length - 1)); });
+          } else {
+            const ref = liveSel[0];
+            const rb = getItemLocalBounds(ref);
+            const rw = Math.max(1, (rb.maxX - rb.minX) * Math.abs(ref.scaleX ?? 1));
+            const rh = Math.max(1, (rb.maxY - rb.minY) * Math.abs(ref.scaleY ?? 1));
+            liveSel.slice(1).forEach(it => {
+              const ib = getItemLocalBounds(it);
+              if (cmd === 'matchW' || cmd === 'matchWH') it.scaleX = Number((rw / Math.max(1, ib.maxX - ib.minX)).toFixed(3));
+              if (cmd === 'matchH' || cmd === 'matchWH') it.scaleY = Number((rh / Math.max(1, ib.maxY - ib.minY)).toFixed(3));
+            });
+          }
+          pushHistory(); renderStage(); updateInspector(); showToast(`Applied ${cmd}`);
+        };
+      });
+      body.querySelector('#trApply').onclick = () => {
+        const liveSel = getLiveSel();
+        if (!liveSel.length) { showToast('Select object(s) first'); return; }
+        const sx = (Number(body.querySelector('#trSX').value) || 100) / 100;
+        const sy = (Number(body.querySelector('#trSY').value) || 100) / 100;
+        const rot = ((Number(body.querySelector('#trRot').value) || 0) * Math.PI) / 180;
+        const skx = clamp((Number(body.querySelector('#trSkX').value) || 0) / 45, -1.5, 1.5);
+        liveSel.forEach(it => { it.scaleX = sx; it.scaleY = sy; it.rotation = rot; it.skewX = skx; });
+        pushHistory(); renderStage(); updateInspector(); showToast('Applied Transform');
+      };
       body.querySelector('#trFlipH').onclick = () => {
-        sel.selected.forEach(it => { it.scaleX = -(it.scaleX ?? 1); });
-        if (sel.selected.length) { pushHistory(); renderStage(); }
+        const liveSel = getLiveSel();
+        liveSel.forEach(it => { it.scaleX = -(it.scaleX ?? 1); });
+        if (liveSel.length) { pushHistory(); renderStage(); updateInspector(); }
       };
       body.querySelector('#trFlipV').onclick = () => {
-        sel.selected.forEach(it => { it.scaleY = -(it.scaleY ?? 1); });
-        if (sel.selected.length) { pushHistory(); renderStage(); }
+        const liveSel = getLiveSel();
+        liveSel.forEach(it => { it.scaleY = -(it.scaleY ?? 1); });
+        if (liveSel.length) { pushHistory(); renderStage(); updateInspector(); }
       };
       body.querySelector('#trReset').onclick = () => {
-        sel.selected.forEach(it => { it.scaleX = 1; it.scaleY = 1; it.rotation = 0; it.skewX = 0; it.skewY = 0; it.rotX = 0; it.rotY = 0; });
-        if (sel.selected.length) { pushHistory(); renderStage(); showToast('Reset Transform'); }
+        const liveSel = getLiveSel();
+        liveSel.forEach(it => { it.scaleX = 1; it.scaleY = 1; it.rotation = 0; it.skewX = 0; it.skewY = 0; it.rotX = 0; it.rotY = 0; });
+        if (liveSel.length) { pushHistory(); renderStage(); updateInspector(); showToast('Reset Transform'); }
       };
     }
 
@@ -5471,11 +5670,32 @@
     showToast(`Selected ${state.selectedItemIds.length} item(s)`);
   };
 
-  // Timeline Footer Transport
+  // Timeline Footer Transport & Zoom
   document.getElementById('tlFirstBtn').onclick = () => goToFrame(1);
   document.getElementById('tlStepBackBtn').onclick = () => goToFrame(state.currentFrame - 1);
   document.getElementById('tlStepFwdBtn').onclick = () => goToFrame(state.currentFrame + 1);
   document.getElementById('tlLastBtn').onclick = () => goToFrame(getTotalFrames());
+  const tlZoomRange = document.getElementById('tlZoomRange');
+  if (tlZoomRange) {
+    tlZoomRange.oninput = (e) => {
+      const w = clamp(Number(e.target.value) || 22, 14, 34);
+      state.tlCellW = w;
+      document.getElementById('framesPane').style.setProperty('--cell-w', `${w}px`);
+      updateFrameIndicators();
+    };
+  }
+  document.getElementById('btnAllEye').onclick = () => {
+    const ls = getActiveLayers();
+    const allVis = ls.every(l => l.visible);
+    ls.forEach(l => { l.visible = !allVis; });
+    renderTimeline(); renderStage(); scheduleSave();
+  };
+  document.getElementById('btnAllLock').onclick = () => {
+    const ls = getActiveLayers();
+    const allLock = ls.every(l => l.locked);
+    ls.forEach(l => { l.locked = !allLock; });
+    renderTimeline(); scheduleSave();
+  };
 
   document.getElementById('btnToggleTimeline').onclick = (e) => {
     const col = document.getElementById('timelinePanel').classList.toggle('collapsed');
@@ -5491,7 +5711,7 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); document.getElementById('menuSelectAll').click(); return; }
-    if (k === ' ') { e.preventDefault(); togglePlay(); return; }
+    if (k === ' ' || k === 'enter') { e.preventDefault(); togglePlay(); return; }
     if (k === 'f6') { e.preventDefault(); document.getElementById('btnInsertKeyframe').click(); return; }
     if (k === 'f7') { e.preventDefault(); document.getElementById('btnInsertBlank').click(); return; }
     if (k === 'f8') { e.preventDefault(); document.getElementById('btnMakeSymbol').click(); return; }
