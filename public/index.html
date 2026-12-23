@@ -1599,6 +1599,8 @@
     alpha: 1,
     brushMode: 'normal', // 'normal' | 'fills' | 'behind' | 'selection' | 'inside'
     brushSmooth: 2,
+    forceFade: false,
+    stabilizer: 1, // 0=Off, 1=Mid, 2=Pro
     pencilMode: 'smooth', // 'straighten' | 'smooth' | 'ink'
     eraserMode: 'normal', // 'normal' | 'fills' | 'lines' | 'selected' | 'inside' | 'faucet'
     gapSize: 1, // 0=none, 1=small, 2=med, 3=large
@@ -4319,14 +4321,18 @@
     }
 
     if (pointerOp.mode === 'draw' && livePreviewItem) {
-      const d = Math.hypot(stPt.x - pointerOp.lastStage.x, stPt.y - pointerOp.lastStage.y);
+      const stabMix = state.stabilizer === 2 ? 0.42 : (state.stabilizer === 1 ? 0.72 : 1);
+      const sx = lerp(pointerOp.lastStage.x, stPt.x, stabMix);
+      const sy = lerp(pointerOp.lastStage.y, stPt.y, stabMix);
+      const drawPt = (state.tool === 'eraser' || state.stabilizer === 0) ? stPt : { x: sx, y: sy };
+      const d = Math.hypot(drawPt.x - pointerOp.lastStage.x, drawPt.y - pointerOp.lastStage.y);
       const minStep = (state.brushSmooth === 2 ? 3.5 : 1.5) / state.view.zoom;
       if (d >= minStep) {
         const now = performance.now();
         const vel = d / Math.max(8, now - pointerOp.lastT);
         const pressW = e.pressure && e.pressure > 0 && e.pressure !== 0.5 ? e.pressure * 1.6 : clamp(1.35 - vel * 0.45, 0.35, 1.45);
-        livePreviewItem.points.push({ x: stPt.x - livePreviewItem.x, y: stPt.y - livePreviewItem.y, w: state.tool === 'fluid' ? pressW : 1 });
-        pointerOp.lastStage = stPt; pointerOp.lastT = now;
+        livePreviewItem.points.push({ x: drawPt.x - livePreviewItem.x, y: drawPt.y - livePreviewItem.y, w: state.tool === 'fluid' ? pressW : 1 });
+        pointerOp.lastStage = drawPt; pointerOp.lastT = now;
         renderOverlay();
       }
       return;
@@ -4419,6 +4425,17 @@
         if (maxDev < Math.max(18, chord * 0.12)) {
           item.points = [{ x: pFirst.x, y: pFirst.y }, { x: pLast.x, y: pLast.y }];
           item.smooth = false;
+        }
+      }
+
+      if (item.type === 'path' && item.points.length > 3 && state.forceFade && state.tool !== 'eraser') {
+        const n = item.points.length;
+        const fadeLen = Math.max(2, Math.floor(n * 0.24));
+        for (let i = 0; i < n; i++) {
+          let fW = 1;
+          if (i < fadeLen) fW = Math.min(fW, 0.12 + 0.88 * (i / fadeLen));
+          if (n - 1 - i < fadeLen) fW = Math.min(fW, 0.12 + 0.88 * ((n - 1 - i) / fadeLen));
+          item.points[i].w = Number(((item.points[i].w ?? 1) * fW).toFixed(3));
         }
       }
 
@@ -4738,6 +4755,18 @@
         updateOptionsStrip();
       };
       strip.appendChild(pBtn);
+    }
+
+    if (['brush','fluid','paintbrush','pencil'].includes(state.tool)) {
+      const fBtn = document.createElement('button');
+      fBtn.className = 'opt-pill' + (state.forceFade ? ' active' : '');
+      fBtn.textContent = `✍ Fade: ${state.forceFade ? 'ON' : 'OFF'}`;
+      fBtn.onclick = () => { state.forceFade = !state.forceFade; updateOptionsStrip(); showToast(state.forceFade ? 'Force Fade (Tapered Tips) ON' : 'Force Fade OFF'); };
+      const stBtn = document.createElement('button');
+      stBtn.className = 'opt-pill';
+      stBtn.textContent = `〰 Stab: ${['Off','Mid','Pro'][state.stabilizer] || 'Mid'}`;
+      stBtn.onclick = () => { state.stabilizer = (state.stabilizer + 1) % 3; updateOptionsStrip(); };
+      strip.append(fBtn, stBtn);
     }
 
     if (state.tool === 'eraser') {
@@ -5581,7 +5610,7 @@
           <div class="preset-row">
             <button class="pill-btn" id="proGenGhostBtn" style="flex:1;">👻 4f Ghost</button>
             <button class="pill-btn" id="proGenCowBtn" style="flex:1;">🐄 Cow Eat</button>
-            <button class="pill-btn" id="proAutoParentBtn" style="flex:1;">🔗 Auto Parent</button>
+            <button class="pill-btn" id="proGenAnimalWalkBtn" style="flex:1;">🐾 4-Leg Walk</button>
           </div>
           <div class="preset-row">
             <button class="pill-btn" data-act="talking" style="flex:1;">🗣 Talk Loop</button>
@@ -5604,8 +5633,11 @@
             <button class="pill-btn" data-act="shadow" style="flex:1;">🌑 Drop Shadow</button>
           </div>
           <div class="preset-row">
+            <button class="pill-btn" id="proAutoParentBtn" style="flex:1;">🔗 Auto Parent</button>
             <button class="pill-btn" id="proRigBtn" style="flex:1;">🧍 Body Rig</button>
             <button class="pill-btn" id="proBgBtn" style="flex:1;">🏡 Story BG</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" id="proHorrorBgBtn" style="flex:1;">🏚 Horror BG</button>
             <button class="pill-btn" id="proScrollBgBtn" style="flex:1;">🏞 Scroll BG</button>
           </div>
@@ -5622,7 +5654,7 @@
         </div>
 
         <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;">
-          <div style="font-weight:700;font-size:11.5px;color:#f59e0b;">✨ Trace, Mask & Horror VFX</div>
+          <div style="font-weight:700;font-size:11.5px;color:#f59e0b;">✨ Trace, Mask & Pro VFX Layers</div>
           <div class="preset-row">
             <button class="pill-btn" id="proTraceSetupBtn" style="flex:1;">📷 Trace Setup</button>
             <button class="pill-btn" id="proMirrorDupBtn" style="flex:1;">🪞 Mirror Dup</button>
@@ -5638,7 +5670,11 @@
             <button class="pill-btn" data-vfx="fog" style="flex:1;">🌫 Fog</button>
           </div>
           <div class="preset-row">
+            <button class="pill-btn" data-vfx="fire" style="flex:1;">🔥 Fire</button>
+            <button class="pill-btn" data-vfx="magic" style="flex:1;">🪄 Magic</button>
             <button class="pill-btn" data-vfx="snow" style="flex:1;">❄ Sparkles</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" data-vfx="sunrise" style="flex:1;">🌅 Sunrise</button>
             <button class="pill-btn" data-vfx="night" style="flex:1;">🌙 Night</button>
           </div>
@@ -5670,6 +5706,7 @@
       body.querySelector('#proGenCarBtn').onclick = generateCartoonCarSymbol;
       body.querySelector('#proGenGhostBtn').onclick = generateGhostCharSymbol;
       body.querySelector('#proGenCowBtn').onclick = generateCowAnimalSymbol;
+      body.querySelector('#proGenAnimalWalkBtn').onclick = generateAnimalWalkSymbol;
       body.querySelector('#proAutoParentBtn').onclick = autoParentSelectionToLast;
       body.querySelectorAll('[data-act]').forEach(btn => {
         btn.onclick = () => applyActionPreset(btn.dataset.act);
@@ -7635,6 +7672,41 @@
     showToast('Created Cow Grazing/Eating Symbol (auto-loops Stand → Bend → Chew → Tail Wag)!');
   }
 
+  function generateAnimalWalkSymbol() {
+    const mkQuad = (flRot, frRot, rlRot, rrRot, bobY, tailR) => [
+      // Far Legs (shaded)
+      { id: uid('qafr'), role: 'both', type: 'rect', x: 24, y: 42 + bobY, scaleX: 1, scaleY: 1, rotation: frRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: -20, parentId: null, fillType: 'solid', fill: '#d97706', stroke: '#0f172a', strokeWidth: 3.5, w: 13, h: 46, rx: 5 },
+      { id: uid('qarr'), role: 'both', type: 'rect', x: -32, y: 42 + bobY, scaleX: 1, scaleY: 1, rotation: rrRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: -20, parentId: null, fillType: 'solid', fill: '#d97706', stroke: '#0f172a', strokeWidth: 3.5, w: 13, h: 46, rx: 5 },
+      // Tail
+      { id: uid('qatl'), role: 'line', type: 'line', x: -54, y: -4 + bobY, scaleX: 1, scaleY: 1, rotation: tailR, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#b45309', strokeWidth: 6, x1: 0, y1: 0, x2: -22, y2: -18 },
+      // Body & Neck
+      { id: uid('qabd'), role: 'both', type: 'oval', x: -4, y: 6 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#fbbf24', fill2: '#d97706', gradAngle: 90, stroke: '#0f172a', strokeWidth: 4.5, rx: 52, ry: 27 },
+      // Head & Snout & Ear
+      { id: uid('qaer'), role: 'both', type: 'oval', x: 34, y: -36 + bobY, scaleX: 1, scaleY: 1, rotation: -0.2, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#b45309', stroke: '#0f172a', strokeWidth: 3, rx: 8, ry: 14 },
+      { id: uid('qahd'), role: 'both', type: 'oval', x: 48, y: -22 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fde68a', fill2: '#f59e0b', stroke: '#0f172a', strokeWidth: 4, rx: 22, ry: 18 },
+      { id: uid('qasn'), role: 'both', type: 'oval', x: 66, y: -16 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef3c7', stroke: '#0f172a', strokeWidth: 3.5, rx: 12, ry: 9 },
+      { id: uid('qaey'), role: 'fill', type: 'oval', x: 54, y: -26 + bobY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#0f172a', stroke: 'none', strokeWidth: 0, rx: 4, ry: 4.5 },
+      // Near Legs
+      { id: uid('qafl'), role: 'both', type: 'rect', x: 18, y: 44 + bobY, scaleX: 1, scaleY: 1, rotation: flRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: -20, parentId: null, fillType: 'solid', fill: '#fbbf24', stroke: '#0f172a', strokeWidth: 4, w: 14, h: 46, rx: 5 },
+      { id: uid('qarl'), role: 'both', type: 'rect', x: -38, y: 44 + bobY, scaleX: 1, scaleY: 1, rotation: rlRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: -20, parentId: null, fillType: 'solid', fill: '#fbbf24', stroke: '#0f172a', strokeWidth: 4, w: 14, h: 46, rx: 5 }
+    ];
+    const frames = [
+      mkQuad(-0.42, 0.38, 0.36, -0.4, 0, -0.1),   // F1: Contact
+      mkQuad(-0.15, 0.12, 0.14, -0.16, 4, 0.1),   // F2: Down
+      mkQuad(0.38, -0.42, -0.4, 0.36, -3, 0.25),  // F3: Pass / Opposite
+      mkQuad(0.14, -0.16, -0.12, 0.15, -5, 0.05)  // F4: Up
+    ];
+    insertGeneratedSymbolToStage({
+      id: uid('sym'), name: 'Animal_Walk_4', kind: 'graphic', totalFrames: 4,
+      frameLabels: ['Contact', 'Down', 'Pass', 'Up'],
+      layers: [{
+        id: uid('lay'), name: 'Animal_Walk_Loop', type: 'normal', visible: true, locked: false, outline: false,
+        spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
+      }]
+    }, 'loop');
+    showToast('Created 4-Leg Animal Walk Symbol (add Walk/Tween across stage)!');
+  }
+
   // ===== PRO MASTER PANEL ENGINES (Blink Inserter, Gap Manager, Auto Sync, Action & VFX Presets) =====
   function runProEyeBlinkInserter(opts = {}) {
     const sel = getPrimarySelected();
@@ -8281,6 +8353,58 @@
       state.activeLayerIdx = 0;
       pushHistory(); renderTimeline(); renderStage();
       showToast(`Added Thunder Lightning strike at F${strikeAt}!`);
+      return;
+    }
+
+    if (vfxType === 'fire') {
+      const sel = getPrimarySelected();
+      const fx = sel.item ? sel.item.x : Math.round(W / 2);
+      const fy = sel.item ? sel.item.y + 20 : Math.round(H * 0.68);
+      const mkFlame = (dx, hScale, sparkY) => [
+        { id: uid('fo'), role: 'fill', type: 'oval', x: dx, y: -18 * hScale, scaleX: 1, scaleY: 1, rotation: dx * 0.015, skewX: dx * 0.01, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#f97316', fill2: '#dc2626', stroke: 'none', strokeWidth: 0, rx: 32, ry: Math.round(48 * hScale), glowBlur: 22, glowColor: '#f97316' },
+        { id: uid('fm'), role: 'fill', type: 'oval', x: -dx * 0.6, y: -10 * hScale, scaleX: 1, scaleY: 1, rotation: -dx * 0.01, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.95, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fde047', fill2: '#f97316', stroke: 'none', strokeWidth: 0, rx: 20, ry: Math.round(32 * hScale) },
+        { id: uid('fc'), role: 'fill', type: 'oval', x: 0, y: 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef9c3', stroke: 'none', strokeWidth: 0, rx: 11, ry: Math.round(16 * hScale) },
+        { id: uid('fsp'), role: 'fill', type: 'oval', x: dx * 1.4, y: -76 - sparkY, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.85, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fde047', stroke: 'none', strokeWidth: 0, rx: 4, ry: 4 }
+      ];
+      const frames = [mkFlame(-6, 0.95, 0), mkFlame(4, 1.12, 14), mkFlame(-3, 1.04, 28), mkFlame(7, 0.9, 8)];
+      const sym = {
+        id: uid('sym'), name: 'VFX_Fire_4', kind: 'graphic', totalFrames: 4, frameLabels: ['Flick 1', 'Peak', 'Flick 2', 'Glow'],
+        layers: [{ id: uid('lay'), name: 'Flame', type: 'normal', visible: true, locked: false, outline: false, spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items })) }]
+      };
+      state.project.symbols.push(sym);
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_Fire', type: 'normal', visible: true, locked: false, outline: false, color: '#f97316',
+        spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [{ id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id, playbackMode: 'loop', firstFrame: 1, x: fx, y: fy, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null }] }]
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast('Added animated Fire & Sparks VFX layer!');
+      return;
+    }
+
+    if (vfxType === 'magic') {
+      const sel = getPrimarySelected();
+      const mx = sel.item ? sel.item.x : Math.round(W / 2);
+      const my = sel.item ? sel.item.y : Math.round(H / 2);
+      const mkMagic = (rot, radSc) => [
+        { id: uid('mga'), role: 'fill', type: 'oval', x: 0, y: 0, scaleX: radSc, scaleY: radSc, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.42, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#a855f7', fill2: '#38bdf8', stroke: '#e879f9', strokeWidth: 4, rx: 95, ry: 95, glowBlur: 24, glowColor: '#c084fc' },
+        { id: uid('mgs1'), role: 'both', type: 'poly', x: 0, y: 0, scaleX: radSc, scaleY: radSc, rotation: rot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.85, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#f0abfc', strokeWidth: 4, r: 82, sides: 6, isStar: true, innerRatio: 0.52 },
+        { id: uid('mgp1'), role: 'fill', type: 'oval', x: Math.cos(rot) * 90, y: Math.sin(rot) * 90, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.95, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#fef08a', stroke: 'none', strokeWidth: 0, rx: 8, ry: 8 },
+        { id: uid('mgp2'), role: 'fill', type: 'oval', x: Math.cos(rot + Math.PI) * 90, y: Math.sin(rot + Math.PI) * 90, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.95, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#7dd3fc', stroke: 'none', strokeWidth: 0, rx: 7, ry: 7 }
+      ];
+      const frames = [mkMagic(0, 0.94), mkMagic(0.45, 1.06), mkMagic(0.9, 1.12), mkMagic(1.35, 1.0)];
+      const sym = {
+        id: uid('sym'), name: 'VFX_Magic_4', kind: 'graphic', totalFrames: 4, frameLabels: ['Charge', 'Spin', 'Burst', 'Pulse'],
+        layers: [{ id: uid('lay'), name: 'Magic_Ring', type: 'normal', visible: true, locked: false, outline: false, spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items })) }]
+      };
+      state.project.symbols.push(sym);
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_MagicAura', type: 'normal', visible: true, locked: false, outline: false, blendMode: 'lighter', color: '#c084fc',
+        spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items: [{ id: uid('inst'), role: 'symbol', type: 'symbol', symbolId: sym.id, playbackMode: 'loop', firstFrame: 1, x: mx, y: my, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null }] }]
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast('Added glowing Magic Spell Aura VFX layer!');
       return;
     }
 
