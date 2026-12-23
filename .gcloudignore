@@ -1,0 +1,13 @@
+.git/
+.env*
+.next/cache/
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+animate-mobile-studio.html
+.android/
+.gradle/

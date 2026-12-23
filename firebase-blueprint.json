@@ -1,0 +1,30 @@
+{
+  "entities": {
+    "AnimationProject": {
+      "title": "Animation Project",
+      "description": "A 2D vector and frame-by-frame animation project owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "fps": { "type": "number" },
+        "bgColor": { "type": "string", "maxLength": 32 },
+        "totalFrames": { "type": "number" },
+        "thumbnail": { "type": "string", "maxLength": 120000 },
+        "sceneJson": { "type": "string", "maxLength": 850000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "width", "height", "fps", "bgColor", "totalFrames", "sceneJson", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/animations/{animationId}": {
+      "schema": "AnimationProject",
+      "description": "Private animation projects owned by individual signed-in users."
+    }
+  }
+}

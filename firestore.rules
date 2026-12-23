@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection animations (ID: ^[a-zA-Z0-9_-]+$, size <= 64) ->
+//   id: string (required, immutable, size <= 64),
+//   ownerId: string (required, immutable, size <= 128),
+//   name: string (required, size 1..100),
+//   width: number (required, 64..4096),
+//   height: number (required, 64..4096),
+//   fps: number (required, 1..60),
+//   bgColor: string (required, size <= 32),
+//   totalFrames: number (required, 1..5000),
+//   thumbnail: string (optional, size <= 120000),
+//   sceneJson: string (required, size <= 850000),
+//   createdAt: timestamp (required, immutable),
+//   updatedAt: timestamp (required)
+//
+// Access Matrix:
+// Collection animations ->
+//   get, list: owner (resource.data.ownerId == request.auth.uid)
+//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidAnimation)
+//   update: authenticated owner (resource.data.ownerId == request.auth.uid && immutable id/ownerId/createdAt && isValidAnimation)
+//   delete: authenticated owner (resource.data.ownerId == request.auth.uid)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidAnimation(data) {
+      return hasRequiredFields(['id', 'ownerId', 'name', 'width', 'height', 'fps', 'bgColor', 'totalFrames', 'sceneJson', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'ownerId', 'name', 'width', 'height', 'fps', 'bgColor', 'totalFrames', 'thumbnail', 'sceneJson', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_-]+$')
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.width is number && data.width >= 64 && data.width <= 4096
+        && data.height is number && data.height >= 64 && data.height <= 4096
+        && data.fps is number && data.fps >= 1 && data.fps <= 60
+        && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 32
+        && data.totalFrames is number && data.totalFrames >= 1 && data.totalFrames <= 5000
+        && (!('thumbnail' in data) || (data.thumbnail is string && data.thumbnail.size() <= 120000))
+        && data.sceneJson is string && data.sceneJson.size() >= 2 && data.sceneJson.size() <= 850000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /animations/{animationId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.id == animationId
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidAnimation(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt'])
+        && isValidAnimation(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

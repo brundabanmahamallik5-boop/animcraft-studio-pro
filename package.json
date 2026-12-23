@@ -1,0 +1,13 @@
+{
+  "name": "animcraft-studio",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/firebase-bridge.ts --outfile=public/firebase-bridge.js --bundle --minify",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "firebase": "^11.6.0"
+  }
+}
