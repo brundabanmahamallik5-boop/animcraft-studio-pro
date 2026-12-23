@@ -230,6 +230,12 @@
       position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none;
     }
     #overlayCanvas { pointer-events: none; }
+    .stage-wrap.dragging-op .stage-hud-left,
+    .stage-wrap.dragging-op .stage-hud-right,
+    .stage-wrap.dragging-op .hud-pill,
+    .stage-wrap.dragging-op .selection-bar {
+      pointer-events: none !important;
+    }
 
     /* Stage Top HUD & Breadcrumb */
     .stage-hud-left {
@@ -2113,15 +2119,8 @@
     return { x: px + wx / wSum, y: py + wy / wSum };
   }
 
-  function getItemWorldMatrix(item, items, visited = new Set()) {
+  function getItemLinearRS(item) {
     const m = new DOMMatrix();
-    if (item.parentId && !visited.has(item.id)) {
-      visited.add(item.id);
-      const parent = items.find(i => i.id === item.parentId);
-      if (parent) m.multiplySelf(getItemWorldMatrix(parent, items, visited));
-    }
-    const px = item.pivotX || 0, py = item.pivotY || 0;
-    m.translateSelf(item.x + px, item.y + py);
     m.rotateSelf((item.rotation || 0) * 180 / Math.PI);
     if (item.skewX || item.skewY) {
       m.multiplySelf(new DOMMatrix([1, Math.tan(item.skewY || 0), Math.tan(item.skewX || 0), 1, 0, 0]));
@@ -2131,6 +2130,19 @@
     const cosY = Math.cos(item.rotY || 0);
     const cosX = Math.cos(item.rotX || 0);
     m.scaleSelf((item.scaleX ?? 1) * zScale * cosY, (item.scaleY ?? 1) * zScale * cosX);
+    return m;
+  }
+
+  function getItemWorldMatrix(item, items, visited = new Set()) {
+    const m = new DOMMatrix();
+    if (item.parentId && !visited.has(item.id)) {
+      visited.add(item.id);
+      const parent = items.find(i => i.id === item.parentId);
+      if (parent) m.multiplySelf(getItemWorldMatrix(parent, items, visited));
+    }
+    const px = item.pivotX || 0, py = item.pivotY || 0;
+    m.translateSelf(item.x + px, item.y + py);
+    m.multiplySelf(getItemLinearRS(item));
     m.translateSelf(-px, -py);
     return m;
   }
@@ -3055,9 +3067,18 @@
             oCtx.fillStyle = '#93c5fd'; oCtx.strokeStyle = '#1d4ed8';
             oCtx.fillRect(e.x - 4, e.y - 4, 8, 8); oCtx.strokeRect(e.x - 4, e.y - 4, 8, 8);
           }
-          // Pivot circle
-          oCtx.fillStyle = '#f59e0b'; oCtx.strokeStyle = '#111827'; oCtx.lineWidth = 1.5;
-          oCtx.beginPath(); oCtx.arc(h.pivotCss.x, h.pivotCss.y, 5.5, 0, Math.PI * 2); oCtx.fill(); oCtx.stroke();
+          // Pivot joint circle (clear crosshair + larger mobile target)
+          oCtx.save();
+          oCtx.fillStyle = '#f59e0b'; oCtx.strokeStyle = '#111827'; oCtx.lineWidth = 2;
+          oCtx.beginPath(); oCtx.arc(h.pivotCss.x, h.pivotCss.y, 6.5, 0, Math.PI * 2); oCtx.fill(); oCtx.stroke();
+          oCtx.strokeStyle = 'rgba(255,255,255,0.85)'; oCtx.lineWidth = 1.25;
+          oCtx.beginPath();
+          oCtx.moveTo(h.pivotCss.x - 10, h.pivotCss.y); oCtx.lineTo(h.pivotCss.x - 4, h.pivotCss.y);
+          oCtx.moveTo(h.pivotCss.x + 4, h.pivotCss.y); oCtx.lineTo(h.pivotCss.x + 10, h.pivotCss.y);
+          oCtx.moveTo(h.pivotCss.x, h.pivotCss.y - 10); oCtx.lineTo(h.pivotCss.x, h.pivotCss.y - 4);
+          oCtx.moveTo(h.pivotCss.x, h.pivotCss.y + 4); oCtx.lineTo(h.pivotCss.x, h.pivotCss.y + 10);
+          oCtx.stroke();
+          oCtx.restore();
         }
 
         // Subselection / Pen Anchor Points
@@ -3561,9 +3582,25 @@
           return (liveInfo && liveInfo.span.items.find(i => i.id === sel.item.id)) || sel.item;
         };
         const h = getTransformHandlesCss(sel.item, sel.items);
-        if (Math.hypot(cssX - h.pivotCss.x, cssY - h.pivotCss.y) <= 14) {
+        const pivotHitR = e.pointerType === 'touch' ? 26 : 16;
+        if (Math.hypot(cssX - h.pivotCss.x, cssY - h.pivotCss.y) <= pivotHitR) {
           const live = getLive();
-          pointerOp = { mode: 'pivot', item: live, startStage: stPt, ox: live.pivotX || 0, oy: live.pivotY || 0 };
+          const itemMat = getItemWorldMatrix(live, sel.items);
+          const localRS = getItemLinearRS(live);
+          const oldPx = live.pivotX || 0, oldPy = live.pivotY || 0;
+          const rsOldP = localRS.transformPoint(new DOMPoint(oldPx, oldPy));
+          const origLocalOrigin = {
+            x: (live.x + oldPx) - rsOldP.x,
+            y: (live.y + oldPy) - rsOldP.y
+          };
+          stageWrap.classList.add('dragging-op');
+          pointerOp = {
+            mode: 'pivot',
+            item: live,
+            itemMatInv: itemMat.inverse(),
+            localRS,
+            origLocalOrigin
+          };
           return;
         }
         if (Math.hypot(cssX - h.rotHandleCss.x, cssY - h.rotHandleCss.y) <= 16) {
@@ -3964,6 +4001,7 @@
 
     const stPt = screenToStage(e.clientX, e.clientY);
     state.cursorStagePos = { x: Math.round(stPt.x), y: Math.round(stPt.y) };
+    if (!stageWrap.classList.contains('dragging-op')) stageWrap.classList.add('dragging-op');
 
     if (pointerOp.mode === 'dragguide') {
       if (pointerOp.axis === 'h') state.guides.h[pointerOp.idx] = Math.round(stPt.y);
@@ -4042,9 +4080,13 @@
       renderStage(); return;
     }
     if (pointerOp.mode === 'pivot') {
-      pointerOp.item.pivotX = Math.round(pointerOp.ox + (stPt.x - pointerOp.startStage.x));
-      pointerOp.item.pivotY = Math.round(pointerOp.oy + (stPt.y - pointerOp.startStage.y));
-      renderOverlay(); return;
+      const newP = pointerOp.itemMatInv.transformPoint(new DOMPoint(stPt.x, stPt.y));
+      const rsNewP = pointerOp.localRS.transformPoint(new DOMPoint(newP.x, newP.y));
+      pointerOp.item.pivotX = Number(newP.x.toFixed(2));
+      pointerOp.item.pivotY = Number(newP.y.toFixed(2));
+      pointerOp.item.x = Number((pointerOp.origLocalOrigin.x + rsNewP.x - newP.x).toFixed(2));
+      pointerOp.item.y = Number((pointerOp.origLocalOrigin.y + rsNewP.y - newP.y).toFixed(2));
+      renderStage(); return;
     }
     if (pointerOp.mode === 'rot3d') {
       pointerOp.item.rotY = clamp(pointerOp.ry + (cssX - pointerOp.startX) * 0.015, -1.3, 1.3);
@@ -4098,7 +4140,9 @@
       pointerOp.curStage = stPt;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       renderOverlay();
-      const c1 = stageToCss(pointerOp.fromItem.x, pointerOp.fromItem.y), c2 = stageToCss(stPt.x, stPt.y);
+      const selItems = getSelectedItemsContext().items;
+      const fromPt = getItemWorldMatrix(pointerOp.fromItem, selItems).transformPoint(new DOMPoint(pointerOp.fromItem.pivotX || 0, pointerOp.fromItem.pivotY || 0));
+      const c1 = stageToCss(fromPt.x, fromPt.y), c2 = stageToCss(stPt.x, stPt.y);
       oCtx.save(); oCtx.scale(dpr, dpr);
       oCtx.strokeStyle = '#f59e0b'; oCtx.lineWidth = 3; oCtx.setLineDash([4, 3]);
       oCtx.beginPath(); oCtx.moveTo(c1.x, c1.y); oCtx.lineTo(c2.x, c2.y); oCtx.stroke();
@@ -4143,6 +4187,7 @@
   function finishPointer(e) {
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) pinchState = null;
+    stageWrap.classList.remove('dragging-op');
     if (!pointerOp) return;
     const op = pointerOp;
     pointerOp = null;
