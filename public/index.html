@@ -1028,6 +1028,9 @@
       <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
         <input type="checkbox" id="lipCloseOutside" checked /> Close mouth (F1) right after To Frame (multi-character turns)
       </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+        <input type="checkbox" id="lipJawMotion" checked /> Move mouth/jaw slightly during speech (Rawani style)
+      </label>
       <button class="pill-btn primary" id="btnRunLipSyncApply">Apply Lip-Sync to Range</button>
     </div>
   </div>
@@ -4882,7 +4885,8 @@
     for (let f = 1; f <= Math.min(sym.totalFrames, 24); f++) {
       const cell = document.createElement('div');
       cell.className = 'fp-cell' + ((symItem.firstFrame || 1) === f ? ' active' : '');
-      cell.innerHTML = `<img src="${renderSymbolFrameDataUrl(sym, f, 80)}"><span style="font-size:10px;font-weight:700;">F ${f}</span>`;
+      const lbl = sym.frameLabels && sym.frameLabels[f - 1];
+      cell.innerHTML = `<img src="${renderSymbolFrameDataUrl(sym, f, 80)}"><span style="font-size:10px;font-weight:700;">F${f}${lbl ? ' · ' + lbl : ''}</span>`;
       cell.onclick = () => {
         symItem.firstFrame = f;
         symItem.playbackMode = 'single';
@@ -4986,7 +4990,10 @@
               <div class="field">
                 <label>Quick Pose / Mouth Strip (1–${symObj.totalFrames})</label>
                 <div class="preset-row" id="ipQuickPoseStrip">
-                  ${Array.from({ length: Math.min(symObj.totalFrames, 12) }, (_, k) => `<button class="preset-chip ${(it.firstFrame || 1) === k + 1 ? 'active' : ''}" data-fpose="${k + 1}" style="padding:3px 7px;min-width:26px;">F${k + 1}</button>`).join('')}
+                  ${Array.from({ length: Math.min(symObj.totalFrames, 12) }, (_, k) => {
+                    const lbl = symObj.frameLabels && symObj.frameLabels[k];
+                    return `<button class="preset-chip ${(it.firstFrame || 1) === k + 1 ? 'active' : ''}" data-fpose="${k + 1}" style="padding:3px 7px;min-width:26px;" title="Frame ${k + 1}${lbl ? ' • ' + lbl : ''}">F${k + 1}${lbl ? ':' + lbl : ''}</button>`;
+                  }).join('')}
                 </div>
               </div>
             ` : ''}
@@ -5546,9 +5553,19 @@
             <button class="pill-btn" data-act="swing" style="flex:1;">⛏ Axe/Dig</button>
           </div>
           <div class="preset-row">
+            <button class="pill-btn" data-act="laugh" style="flex:1;">😂 Laugh</button>
+            <button class="pill-btn" data-act="cry" style="flex:1;">😢 Cry+Tears</button>
+            <button class="pill-btn" data-act="sit" style="flex:1;">🪑 Sit Pose</button>
+          </div>
+          <div class="preset-row">
+            <button class="pill-btn" data-act="walk" style="flex:1;">🚶 Walk Cycle</button>
+            <button class="pill-btn" data-act="run" style="flex:1;">🏃 Run Cycle</button>
             <button class="pill-btn" data-act="swim" style="flex:1;">🌊 Float/Swim</button>
+          </div>
+          <div class="preset-row">
             <button class="pill-btn" data-act="shadow" style="flex:1;">🌑 Drop Shadow</button>
             <button class="pill-btn" id="proRigBtn" style="flex:1;">🧍 Body Rig</button>
+            <button class="pill-btn" id="proBgBtn" style="flex:1;">🏡 Story BG</button>
           </div>
         </div>
 
@@ -5561,7 +5578,8 @@
           <div class="preset-row">
             <button class="pill-btn" data-vfx="rain" style="flex:1;">🌧 Rain</button>
             <button class="pill-btn" data-vfx="snow" style="flex:1;">❄ Sparkles</button>
-            <button class="pill-btn" data-vfx="night" style="flex:1;">🌙 Day→Night</button>
+            <button class="pill-btn" data-vfx="sunrise" style="flex:1;">🌅 Sunrise</button>
+            <button class="pill-btn" data-vfx="night" style="flex:1;">🌙 Night</button>
           </div>
         </div>
       `;
@@ -5590,6 +5608,7 @@
         btn.onclick = () => applyActionPreset(btn.dataset.act);
       });
       body.querySelector('#proRigBtn').onclick = createQuickCharacterRig;
+      body.querySelector('#proBgBtn').onclick = createCartoonSceneBg;
       body.querySelector('#proMaskAboveBtn').onclick = createMaskAboveActiveLayer;
       body.querySelector('#proTraceRefBtn').onclick = toggleLayerAsTraceReference;
       body.querySelectorAll('[data-vfx]').forEach(btn => {
@@ -7185,13 +7204,14 @@
     });
     insertGeneratedSymbolToStage({
       id: uid('sym'), name: 'Mouth_Shapes_8', kind: 'graphic', totalFrames: 8,
+      frameLabels: ['Rest', 'Ah', 'Oh', 'Ee', 'Fv', 'Mbp', 'L', 'Smile'],
       layers: [{ id: uid('lay'), name: 'Mouth_Shapes', type: 'normal', visible: true, locked: false, outline: false, spans }]
     });
     showToast('Created 8-Pose Lip-Sync Mouth Symbol!');
   }
 
   function generateEyesBlinkSymbol() {
-    const mkEyePair = (ryEye, lidRy = 0, browY = -36, browRot = 0) => {
+    const mkEyePair = (ryEye, lidRy = 0, browY = -36, browRot = 0, crying = false) => {
       const items = [];
       for (const sx of [-36, 36]) {
         items.push({ id: uid('ew'), role: 'both', type: 'oval', x: sx, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: '#0f172a', strokeWidth: 4, rx: 22, ry: ryEye });
@@ -7202,26 +7222,31 @@
         if (lidRy > 0) {
           items.push({ id: uid('el'), role: 'both', type: 'rect', x: sx, y: -ryEye * 0.45, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#f4a261', stroke: '#0f172a', strokeWidth: 3, w: 46, h: lidRy, rx: 4 });
         }
+        if (crying) {
+          items.push({ id: uid('ect'), role: 'fill', type: 'oval', x: sx, y: 20, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#bae6fd', fill2: '#0284c7', stroke: 'none', strokeWidth: 0, rx: 11, ry: 8 });
+          items.push({ id: uid('ecd'), role: 'fill', type: 'oval', x: sx + 4, y: 36, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#bae6fd', fill2: '#0284c7', stroke: 'none', strokeWidth: 0, rx: 5, ry: 8 });
+        }
         items.push({ id: uid('eb'), role: 'line', type: 'line', x: sx, y: browY, scaleX: 1, scaleY: 1, rotation: sx < 0 ? browRot : -browRot, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'none', fill: 'none', stroke: '#1e293b', strokeWidth: 5, x1: -18, y1: 0, x2: 18, y2: 0 });
       }
       return items;
     };
     const frames = [
-      mkEyePair(24, 0, -34, 0),       // F1: Open
-      mkEyePair(14, 14, -30, 0),      // F2: Half-Blink
-      mkEyePair(3, 0, -24, 0),        // F3: Closed Blink
-      mkEyePair(18, 0, -36, -0.15),   // F4: Happy
-      mkEyePair(19, 10, -28, 0.35),   // F5: Angry
-      mkEyePair(29, 0, -44, -0.1)     // F6: Surprised
+      mkEyePair(24, 0, -34, 0),            // F1: Open
+      mkEyePair(14, 14, -30, 0),           // F2: Half
+      mkEyePair(3, 0, -24, 0),             // F3: Shut
+      mkEyePair(18, 0, -36, -0.15),        // F4: Happy
+      mkEyePair(19, 10, -28, 0.35),        // F5: Angry
+      mkEyePair(20, 4, -36, -0.32, true)   // F6: Cry
     ];
     insertGeneratedSymbolToStage({
       id: uid('sym'), name: 'Eyes_Blink_6', kind: 'graphic', totalFrames: 6,
+      frameLabels: ['Open', 'Half', 'Shut', 'Happy', 'Angry', 'Cry'],
       layers: [{
         id: uid('lay'), name: 'Eyes_Expressions', type: 'normal', visible: true, locked: false, outline: false,
         spans: frames.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
       }]
     });
-    showToast('Created 6-Pose Eyes & Blink Symbol (F1 Open, F2 Half, F3 Closed)!');
+    showToast('Created 6-Pose Eyes & Blink Symbol (F1 Open, F2 Half, F3 Shut, F6 Cry)!');
   }
 
   function generateTurntableSymbol() {
@@ -7252,6 +7277,7 @@
     ];
     insertGeneratedSymbolToStage({
       id: uid('sym'), name: 'Char_Turnaround_5Angles', kind: 'graphic', totalFrames: 5,
+      frameLabels: ['Front', '3/4 L', 'Side L', '3/4 R', 'Back'],
       layers: [{
         id: uid('lay'), name: 'Turntable_Poses', type: 'normal', visible: true, locked: false, outline: false,
         spans: angles.map((items, idx) => ({ id: uid('sp'), startFrame: idx + 1, endFrame: idx + 1, tweenType: 'none', ease: 'linear', items }))
@@ -7447,19 +7473,44 @@
       return;
     }
 
+    if (preset === 'sit') {
+      const settleF = Math.min(total, Math.max(4, Math.round(fps * 0.35)));
+      splitSpanAt(layer, 1, false);
+      splitSpanAt(layer, settleF, false);
+      const sp0 = getSpanAt(layer, 1);
+      const sp1 = getSpanAt(layer, settleF);
+      if (sp0) { sp0.span.tweenType = 'classic'; sp0.span.ease = 'easeOut'; }
+      const sitInst = sp1 && sp1.span.items.find(x => x.id === base.id);
+      if (sitInst) {
+        sitInst.y = Math.round(base.y + 42);
+        sitInst.scaleY = Number(((base.scaleY ?? 1) * 0.88).toFixed(3));
+        sitInst.rotation = Number(((base.rotation || 0) - 0.06).toFixed(3));
+        sp1.span.tweenType = 'none';
+      }
+      pushHistory(); renderTimeline(); renderStage(); updateInspector();
+      showToast('Applied Sitting Pose transition!');
+      return;
+    }
+
     const stepMap = {
       talking: Math.max(4, Math.round(fps * 0.2)),
       breathing: Math.max(8, Math.round(fps * 0.6)),
       swing: Math.max(5, Math.round(fps * 0.24)),
-      swim: Math.max(6, Math.round(fps * 0.35))
+      swim: Math.max(6, Math.round(fps * 0.35)),
+      laugh: Math.max(3, Math.round(fps * 0.14)),
+      cry: Math.max(4, Math.round(fps * 0.22)),
+      walk: Math.max(6, Math.round(fps * 0.26)),
+      run: Math.max(4, Math.round(fps * 0.16))
     };
     const step = stepMap[preset] || 6;
     let phase = 0;
+    const walkSpanX = Math.max(120, Math.round(state.project.width * 0.32));
     for (let f = 1; f <= total; f += step) {
       splitSpanAt(layer, f, false);
       const info = getSpanAt(layer, f);
       const inst = info && info.span.items.find(x => x.id === base.id);
       if (inst) {
+        const prog = (f - 1) / Math.max(1, total - 1);
         if (preset === 'talking') {
           const p = phase % 4;
           inst.y = Math.round(base.y + (p === 1 ? -6 : p === 3 ? -3 : 0));
@@ -7472,7 +7523,7 @@
           inst.y = Math.round(base.y + (up ? -4 : 0));
           info.span.ease = 'easeInOut';
         } else if (preset === 'swing') {
-          const p = phase % 3; // 0 idle -> 1 anticipation back -> 2 smash forward
+          const p = phase % 3;
           inst.rotation = Number(((base.rotation || 0) + (p === 1 ? -0.58 : p === 2 ? 0.82 : 0)).toFixed(3));
           inst.y = Math.round(base.y + (p === 1 ? -10 : p === 2 ? 12 : 0));
           info.span.ease = p === 2 ? 'overshoot' : 'easeIn';
@@ -7481,19 +7532,114 @@
           inst.y = Math.round(base.y + (p ? -18 : 12));
           inst.rotation = Number(((base.rotation || 0) + (p ? -0.08 : 0.08)).toFixed(3));
           info.span.ease = 'easeInOut';
+        } else if (preset === 'laugh') {
+          const up = phase % 2 === 1;
+          inst.y = Math.round(base.y + (up ? -9 : 3));
+          inst.scaleY = Number(((base.scaleY ?? 1) * (up ? 1.06 : 0.95)).toFixed(3));
+          inst.rotation = Number(((base.rotation || 0) + (up ? -0.07 : 0.07)).toFixed(3));
+          info.span.ease = 'bounce';
+        } else if (preset === 'cry') {
+          const sob = phase % 2 === 1;
+          inst.y = Math.round(base.y + (sob ? 6 : 2));
+          inst.scaleY = Number(((base.scaleY ?? 1) * (sob ? 0.96 : 1.0)).toFixed(3));
+          inst.rotation = Number(((base.rotation || 0) + (sob ? -0.04 : 0.04)).toFixed(3));
+          info.span.ease = 'easeInOut';
+        } else if (preset === 'walk') {
+          const up = phase % 2 === 1;
+          inst.x = Math.round(base.x + prog * walkSpanX);
+          inst.y = Math.round(base.y + (up ? -14 : 0));
+          inst.rotation = Number(((base.rotation || 0) + (up ? 0.045 : -0.035)).toFixed(3));
+          info.span.ease = 'easeInOut';
+        } else if (preset === 'run') {
+          const up = phase % 2 === 1;
+          inst.x = Math.round(base.x + prog * walkSpanX * 1.45);
+          inst.y = Math.round(base.y + (up ? -22 : 2));
+          inst.rotation = Number(((base.rotation || 0) + 0.14 + (up ? -0.05 : 0.05)).toFixed(3));
+          info.span.ease = 'overshoot';
         }
         info.span.tweenType = f + step <= total ? 'classic' : 'none';
       }
       phase++;
     }
+
+    if (preset === 'cry') {
+      const tearSpans = [];
+      for (let f = 1; f <= total; f += 2) {
+        const drop1 = ((f * 9) % 58);
+        const drop2 = (((f + 3) * 9) % 58);
+        tearSpans.push({
+          id: uid('sp'), startFrame: f, endFrame: Math.min(total, f + 1), tweenType: 'none', ease: 'linear',
+          items: [
+            { id: uid('t1'), role: 'fill', type: 'oval', x: Math.round(base.x - 18), y: Math.round(base.y - 10 + drop1), scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.85, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#bae6fd', fill2: '#0284c7', stroke: 'none', strokeWidth: 0, rx: 4, ry: 7 },
+            { id: uid('t2'), role: 'fill', type: 'oval', x: Math.round(base.x + 18), y: Math.round(base.y - 10 + drop2), scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.85, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#bae6fd', fill2: '#0284c7', stroke: 'none', strokeWidth: 0, rx: 4, ry: 7 }
+          ]
+        });
+      }
+      getActiveLayers().unshift({
+        id: uid('lay'), name: 'VFX_Tears', type: 'normal', visible: true, locked: false, outline: false,
+        color: '#38bdf8', spans: tearSpans
+      });
+    }
+
     pushHistory(); renderTimeline(); renderStage(); updateInspector();
     showToast(`Applied ${preset.toUpperCase()} animation preset!`);
+  }
+
+  function createCartoonSceneBg() {
+    const layers = getActiveLayers();
+    const total = getTotalFrames();
+    const W = state.project.width, H = state.project.height;
+    const mkLayer = (name, color, items) => ({
+      id: uid('lay'), name, type: 'normal', visible: true, locked: false, outline: false, color,
+      spans: [{ id: uid('sp'), startFrame: 1, endFrame: total, tweenType: 'none', ease: 'linear', items }]
+    });
+    const bgLayers = [
+      mkLayer('BG_Clouds_Hut', '#22c55e', [
+        { id: uid('bh'), role: 'both', type: 'rect', x: W * 0.78, y: H * 0.56, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#fef3c7', fill2: '#fde68a', gradAngle: 90, stroke: '#78350f', strokeWidth: 4, w: W * 0.14, h: H * 0.18, rx: 8 },
+        { id: uid('br'), role: 'both', type: 'oval', x: W * 0.78, y: H * 0.47, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#ef4444', fill2: '#b91c1c', gradAngle: 90, stroke: '#7f1d1d', strokeWidth: 4, rx: W * 0.09, ry: H * 0.05 },
+        { id: uid('bt'), role: 'both', type: 'rect', x: W * 0.18, y: H * 0.56, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#78350f', stroke: 'none', strokeWidth: 0, w: W * 0.03, h: H * 0.18, rx: 4 },
+        { id: uid('bl'), role: 'both', type: 'oval', x: W * 0.18, y: H * 0.44, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#4ade80', fill2: '#15803d', stroke: '#14532d', strokeWidth: 4, rx: W * 0.08, ry: H * 0.11 },
+        { id: uid('bc1'), role: 'fill', type: 'oval', x: W * 0.28, y: H * 0.18, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.92, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: 'none', strokeWidth: 0, rx: W * 0.07, ry: H * 0.045 },
+        { id: uid('bc2'), role: 'fill', type: 'oval', x: W * 0.62, y: H * 0.14, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.9, pivotX: 0, pivotY: 0, parentId: null, fillType: 'solid', fill: '#ffffff', stroke: 'none', strokeWidth: 0, rx: W * 0.06, ry: H * 0.04 }
+      ]),
+      mkLayer('BG_Hills_Ground', '#16a34a', [
+        { id: uid('bgh'), role: 'fill', type: 'oval', x: W * 0.5, y: H * 0.68, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#86efac', fill2: '#22c55e', gradAngle: 90, stroke: 'none', strokeWidth: 0, rx: W * 0.65, ry: H * 0.22 },
+        { id: uid('bgg'), role: 'fill', type: 'rect', x: W / 2, y: H * 0.82, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#16a34a', fill2: '#15803d', gradAngle: 90, stroke: 'none', strokeWidth: 0, w: W, h: H * 0.36, rx: 0 }
+      ]),
+      mkLayer('BG_Sky_Sun', '#38bdf8', [
+        { id: uid('bgs'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#bae6fd', fill2: '#38bdf8', gradAngle: 90, stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 },
+        { id: uid('bsn'), role: 'fill', type: 'oval', x: W * 0.84, y: H * 0.2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 1, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fef08a', fill2: '#f59e0b', stroke: 'none', strokeWidth: 0, rx: Math.round(H * 0.09), ry: Math.round(H * 0.09) }
+      ])
+    ];
+    layers.push(...bgLayers);
+    pushHistory(); renderTimeline(); renderStage(); updateInspector();
+    showToast('Added editable Cartoon Scene Background layers!');
   }
 
   function addVfxPresetLayer(vfxType) {
     const layers = getActiveLayers();
     const total = getTotalFrames();
     const W = state.project.width, H = state.project.height;
+    if (vfxType === 'sunrise') {
+      const sunStart = { id: uid('sr'), role: 'fill', type: 'oval', x: W * 0.72, y: H * 0.78, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.95, pivotX: 0, pivotY: 0, parentId: null, fillType: 'radial', fill: '#fef08a', fill2: '#f97316', stroke: 'none', strokeWidth: 0, rx: Math.round(H * 0.11), ry: Math.round(H * 0.11), glowBlur: 24, glowColor: '#fb923c' };
+      const sunEnd = { ...deepClone(sunStart), y: Math.round(H * 0.22), fill2: '#facc15' };
+      const tintStart = { id: uid('st1'), role: 'fill', type: 'rect', x: W / 2, y: H / 2, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, zDepth: 0, opacity: 0.45, pivotX: 0, pivotY: 0, parentId: null, fillType: 'linear', fill: '#1e1b4b', fill2: '#fb923c', gradAngle: 90, stroke: 'none', strokeWidth: 0, w: W, h: H, rx: 0 };
+      const tintEnd = { ...deepClone(tintStart), opacity: 0.08, fill: '#fef08a', fill2: '#fed7aa' };
+      const spans = [{ id: uid('sp'), startFrame: 1, endFrame: Math.max(2, total), tweenType: 'classic', ease: 'easeInOut', items: [sunStart, tintStart] }];
+      if (total >= 2) {
+        spans[0].endFrame = Math.max(1, total - 1);
+        spans.push({ id: uid('sp'), startFrame: total, endFrame: total, tweenType: 'none', ease: 'linear', items: [sunEnd, tintEnd] });
+      }
+      layers.unshift({
+        id: uid('lay'), name: 'VFX_Sunrise', type: 'normal', visible: true, locked: false, outline: false,
+        color: '#f59e0b', spans
+      });
+      state.activeLayerIdx = 0;
+      pushHistory(); renderTimeline(); renderStage();
+      showToast('Added animated Sunrise Dawn VFX layer!');
+      return;
+    }
+
     if (vfxType === 'night') {
       const spans = [
         {
@@ -7619,6 +7765,8 @@
     const step = clamp(Number(document.getElementById('lipStepSelect').value) || 2, 1, 6);
     const thresh = Number(document.getElementById('lipThreshSelect').value) || 0.08;
     const closeAfter = document.getElementById('lipCloseOutside').checked;
+    const jawMotionEl = document.getElementById('lipJawMotion');
+    const jawMotion = jawMotionEl ? jawMotionEl.checked : false;
     const audioIdSel = document.getElementById('lipAudioLayerSelect').value;
     const audioLayer = audioIdSel !== '__cadence__' ? layers.find(l => l.id === audioIdSel && l.audioPeaks && l.audioPeaks.length) : null;
 
@@ -7634,6 +7782,8 @@
     const afterSpans = activeLayer.spans.filter(sp => sp.startFrame > toF);
     const baseSpan = insideSpans.find(sp => sp.items.some(x => x.id === lipSyncTargetRef.itemId)) || insideSpans[0] || activeLayer.spans[0];
     if (!baseSpan) return;
+    const baseYVal = baseSpan.items.find(x => x.id === lipSyncTargetRef.itemId)?.y ?? 0;
+    const baseSyVal = baseSpan.items.find(x => x.id === lipSyncTargetRef.itemId)?.scaleY ?? 1;
 
     const newSpans = [];
     let spPtr = 0;
@@ -7666,6 +7816,11 @@
         if (inst) {
           inst.playbackMode = 'single';
           inst.firstFrame = pick;
+          if (jawMotion) {
+            const jOff = pick === 1 ? 0 : (pick === 3 ? 3 : 1.5);
+            inst.y = Math.round(baseYVal + jOff);
+            inst.scaleY = Number((baseSyVal * (pick === 1 ? 1 : 1.05)).toFixed(3));
+          }
         }
         newSpans.push(cloned);
         prevPick = pick;
